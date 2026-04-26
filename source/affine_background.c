@@ -5,11 +5,13 @@
 #include "graphic_utils.h"
 
 #define ANIMATION_SPEED_DIVISOR 16
+#define SOLID_GAME_BG_COLOR    RGB15(0, 10, 4)
 
 // Prepare screen during VBLANK
 // Pre-computes the affine matrices values for each scanline and stores in bgaff_arr. This is to be
 // done in VBLANK so the HBLANK code can just fetch the values quickly.
 static IWRAM_CODE void s_affine_background_prep_bgaff_arr();
+static void s_affine_background_load_solid_game_bg();
 
 static BG_AFFINE _bgaff_arr[SCREEN_HEIGHT + 1];
 static AFF_SRC_EX _asx = {0};
@@ -38,6 +40,11 @@ IWRAM_CODE void affine_background_hblank()
 
 void affine_background_update()
 {
+    if (_background == AFFINE_BG_GAME)
+    {
+        return;
+    }
+
     if (REG_IE & IRQ_HBLANK) // High quality mode with HBLANK interrupt
     {
         s_affine_background_prep_bgaff_arr();
@@ -63,6 +70,12 @@ void affine_background_update()
 
 void affine_background_set_color(COLOR color)
 {
+    if (_background == AFFINE_BG_GAME)
+    {
+        pal_bg_mem[AFFINE_BG_PB] = SOLID_GAME_BG_COLOR;
+        return;
+    }
+
     // Reload the palette to reset any previous color scaling
     affine_background_change_background(_background);
     for (int i = 0; i < AFFINE_BG_PAL_LEN; i++)
@@ -73,6 +86,12 @@ void affine_background_set_color(COLOR color)
 
 void affine_background_load_palette(const u16* src)
 {
+    if (_background == AFFINE_BG_GAME)
+    {
+        pal_bg_mem[AFFINE_BG_PB] = SOLID_GAME_BG_COLOR;
+        return;
+    }
+
     memcpy16(&pal_bg_mem[AFFINE_BG_PB], src, AFFINE_BG_PAL_LEN);
 }
 
@@ -101,16 +120,21 @@ void affine_background_change_background(enum AffineBackgroundID new_bg)
             REG_BG2CNT |= BG_AFF_32x32;
             REG_IE &= ~IRQ_HBLANK; // Disable HBLANK
 
-            memcpy32_tile8_with_palette_offset(
-                (u32*)&tile8_mem[AFFINE_BG_CBB],
-                (const u32*)affine_background_gfxTiles,
-                affine_background_gfxTilesLen / 4,
-                AFFINE_BG_PB
-            );
-            GRIT_CPY(&se_mem[AFFINE_BG_SBB], affine_background_gfxMap);
-            affine_background_load_palette(affine_background_gfxPal);
+            s_affine_background_load_solid_game_bg();
             break;
     }
+}
+
+static void s_affine_background_load_solid_game_bg()
+{
+    const u32 solid_pixel =
+        (AFFINE_BG_PB << 24) | (AFFINE_BG_PB << 16) | (AFFINE_BG_PB << 8) | AFFINE_BG_PB;
+
+    memset32((u32*)&tile8_mem[AFFINE_BG_CBB], solid_pixel, (TILE_SIZE * TILE_SIZE) / 4);
+    memset16(&se_mem[AFFINE_BG_SBB], 0, SE_ROW_LEN * SE_COL_LEN / 2);
+
+    pal_bg_mem[AFFINE_BG_PB] = SOLID_GAME_BG_COLOR;
+    REG_BG_AFFINE[AFFINE_BG_IDX] = bg_aff_default;
 }
 
 static IWRAM_CODE void s_affine_background_prep_bgaff_arr()
