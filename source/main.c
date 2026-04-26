@@ -48,6 +48,7 @@ void init()
     pal_bg_bank[TTE_BLUE_PB][TTE_BIT_ON_CLR_IDX] = TEXT_CLR_BLUE;
     pal_bg_bank[TTE_RED_PB][TTE_BIT_ON_CLR_IDX] = TEXT_CLR_RED;
     pal_bg_bank[TTE_WHITE_PB][TTE_BIT_ON_CLR_IDX] = TEXT_CLR_WHITE;
+    pal_bg_bank[TTE_BLACK_PB][TTE_BIT_ON_CLR_IDX] = CLR_BLACK;
 
     // Set up the video mode
     // BG0 is the TTE text layer

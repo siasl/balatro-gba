@@ -37,6 +37,69 @@ const static u8 edition_price_lut[MAX_EDITIONS] = {
     5, // NEGATIVE_EDITION
 };
 
+typedef struct
+{
+    const char* name;
+    const char* effect_line_1;
+    const char* effect_line_2;
+} JokerHelpText;
+
+static const JokerHelpText joker_help_text[] = {
+    {"Joker",          "+4 Mult",                    ""                         },
+    {"Abstract",       "+3 Mult per Joker",          "you have"                 },
+    {"Half Joker",     "+20 Mult if hand",           "has 3 or fewer cards"     },
+    {"Misprint",       "Random +0 to +23",           "Mult"                     },
+    {"Scary Face",     "Scored face cards",          "give +30 Chips"           },
+    {"Sock Buskin",    "Retrigger all",              "played face cards"        },
+    {"Acrobat",        "x3 Mult on final",           "hand of round"            },
+    {"Fibonacci",      "A,2,3,5,8 give",             "+8 Mult when scored"      },
+    {"Scholar",        "Scored Aces give",           "+20 Chips +4 Mult"        },
+    {"Crafty",         "+80 Chips if hand",          "contains a Flush"         },
+    {"Droll",          "+10 Mult if hand",           "contains a Flush"         },
+    {"Raised Fist",    "Lowest held card",           "adds 2x value Mult"       },
+    {"Reserved Park",  "Held face cards",            "50% chance give $1"       },
+    {"Business Card",  "Scored face cards",          "50% chance give $2"       },
+    {"Hanging Chad",   "Retrigger first",            "played card 2 times"      },
+    {"Joker Stencil",  "x1 Mult per empty",          "Joker slot"               },
+    {"Banner",         "+30 Chips per",              "remaining discard"        },
+    {"Shoot Moon",     "Held Queens each",           "give +13 Mult"            },
+    {"Greedy Joker",   "Scored Diamonds",            "give +3 Mult"             },
+    {"Lusty Joker",    "Scored Hearts",              "give +3 Mult"             },
+    {"Wrathful Joker", "Scored Spades",              "give +3 Mult"             },
+    {"Gluttonous",     "Scored Clubs",               "give +3 Mult"             },
+    {"Crazy Joker",    "+12 Mult if hand",           "contains a Straight"      },
+    {"Mad Joker",      "+10 Mult if hand",           "contains Two Pair"        },
+    {"Clever Joker",   "+80 Chips if hand",          "contains Two Pair"        },
+    {"Devious Joker",  "+100 Chips if hand",         "contains a Straight"      },
+    {"Even Steven",    "Scored even cards",          "give +4 Mult"             },
+    {"Blackboard",     "x3 Mult if held",            "cards are black suits"    },
+    {"Mystic Summit",  "+15 Mult when",              "no discards remain"       },
+    {"Walkie Talkie",  "Scored 10s and 4s",          "give +10 Chips +4 Mult"   },
+    {"Zany Joker",     "+12 Mult if hand",           "contains 3 of a Kind"     },
+    {"Wily Joker",     "+100 Chips if hand",         "contains 3 of a Kind"     },
+    {"Sly Joker",      "+50 Chips if hand",          "contains a Pair"          },
+    {"Jolly Joker",    "+8 Mult if hand",            "contains a Pair"          },
+    {"Blue Joker",     "+2 Chips for each",          "card left in deck"        },
+    {"Odd Todd",       "Scored odd cards",           "give +31 Chips"           },
+    {"The Duo",        "x2 Mult if hand",            "contains a Pair"          },
+    {"The Trio",       "x3 Mult if hand",            "contains 3 of a Kind"     },
+    {"The Order",      "x3 Mult if hand",            "contains a Straight"      },
+    {"The Tribe",      "x2 Mult if hand",            "contains a Flush"         },
+    {"The Family",     "x4 Mult if hand",            "contains 4 of a Kind"     },
+    {"Brainstorm",     "Copies leftmost",            "Joker ability"            },
+    {"Smiley Face",    "Scored face cards",          "give +5 Mult"             },
+    {"Bull",           "+2 Chips for",               "each $1 you have"         },
+    {"Photograph",     "First scored face",          "card gives x2 Mult"       },
+    {"Hack",           "Retrigger each",             "scored 2,3,4,5"           },
+    {"Pareidolia",     "All cards count",            "as face cards"            },
+    {"Bootstraps",     "+2 Mult for each",           "$5 you have"              },
+    {"Shortcut",       "Straights can skip",         "one rank gap"             },
+    {"Dusk",           "Retrigger played",           "cards on final hand"      },
+    {"Four Fingers",   "Flushes/Straights",          "need only 4 cards"        },
+    {"Seltzer",        "Retrigger all cards",        "for 10 hands"             },
+    {"Blueprint",      "Copies Joker to",            "the right"                },
+};
+
 /* So for the card objects, I needed them to be properly sorted
    which is why they let you specify the layer index when creating a new card object.
    Since the cards would overlap a lot in your hand, If they weren't sorted properly, it would look
@@ -158,6 +221,36 @@ int joker_get_sell_value(const Joker* joker)
     }
 
     return joker->value / 2;
+}
+
+const char* joker_get_display_name(int joker_id)
+{
+    if (joker_id < 0 || joker_id >= (int)NUM_ELEM_IN_ARR(joker_help_text))
+    {
+        return "Joker";
+    }
+
+    return joker_help_text[joker_id].name;
+}
+
+const char* joker_get_effect_line_1(int joker_id)
+{
+    if (joker_id < 0 || joker_id >= (int)NUM_ELEM_IN_ARR(joker_help_text))
+    {
+        return "No info yet";
+    }
+
+    return joker_help_text[joker_id].effect_line_1;
+}
+
+const char* joker_get_effect_line_2(int joker_id)
+{
+    if (joker_id < 0 || joker_id >= (int)NUM_ELEM_IN_ARR(joker_help_text))
+    {
+        return "";
+    }
+
+    return joker_help_text[joker_id].effect_line_2;
 }
 
 // JokerObject methods

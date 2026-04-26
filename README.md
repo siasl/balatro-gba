@@ -48,7 +48,9 @@ https://github.com/user-attachments/assets/54a9e2e9-1a02-48d5-bb9d-5ab257a7e03b
 (B: Deselect All Cards)
 
 #### When on the joker row in the shop or during round
-(L: Sell Joker)
+(L: Show Joker Info)
+
+(R: Sell Joker)
 
 (Hold A: Swap Owned Jokers or Playing Cards in the Shop or Round)
 

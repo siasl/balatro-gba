@@ -65,6 +65,9 @@
 #define CARD_UNFOCUSED_SEL_Y 15
 #define CARD_FOCUSED_SEL_Y   20
 
+#define JOKER_INFO_BG_TILE_ID 255
+#define JOKER_INFO_BG_PAL_IDX (PAL_ROW_LEN * TTE_BLACK_PB)
+
 // Timer defs
 #define TM_ZERO                         0
 #define TM_RESET_STATIC_VARS            30
@@ -323,6 +326,8 @@ static void game_shop_create_items(void);
 
 static void erase_price_under_sprite_object(SpriteObject* sprite_object);
 static void print_price_under_sprite_object(SpriteObject* sprite_object, int price);
+static void clear_joker_info(void);
+static void show_joker_info(JokerObject* joker_object);
 static void game_round_end_extend_black_panel_down(int black_panel_bottom);
 
 static void remove_owned_joker(int owned_joker_idx);
@@ -410,6 +415,8 @@ static const Rect MULT_TEXT_RECT            = {40,      80,     64,     88  };
 static const Rect BLIND_REWARD_RECT         = {40,      32,     64,     40  };
 static const Rect BLIND_REQ_TEXT_RECT       = {32,      24,     64,     32  };
 static const Rect SHOP_PRICES_TEXT_RECT     = {72,      56,     192,    160 };
+static const Rect JOKER_INFO_TEXT_RECT      = {0,       128,    240,    152 };
+static const Rect JOKER_INFO_BG_RECT        = {0,       16,     29,     18  };
 
 static const Rect SINGLE_BLIND_SEL_REQ_SCORE_RECT = {80, 120,    104,     128  };
 
@@ -447,6 +454,8 @@ static int timer = 0; // This might already exist in libtonc but idk so i'm just
 // aspects that should be sped up by speed, as in the original game.
 static int game_speed = 1;
 static enum BackgroundId background = BG_NONE;
+static bool joker_info_visible = false;
+static SE joker_info_bg_restore[3][30] = {0};
 
 static StateInfo state_info[] = {
 #define DEF_STATE_INFO(stateEnum, init_fn, update_fn, exit_fn) \
@@ -919,6 +928,7 @@ void game_update()
 void game_change_state(enum GameState new_game_state)
 {
     timer = TM_ZERO; // Reset the timer
+    clear_joker_info();
 
     if (game_state >= 0 && game_state < GAME_STATE_MAX)
     {
@@ -3999,6 +4009,84 @@ static void erase_price_under_sprite_object(SpriteObject* sprite_object)
     tte_erase_rect_wrapper(price_rect);
 }
 
+static void draw_joker_info_background(void)
+{
+    if (!joker_info_visible)
+    {
+        int height = rect_height(&JOKER_INFO_BG_RECT);
+        int width = rect_width(&JOKER_INFO_BG_RECT);
+
+        for (int y = 0; y < height; y++)
+        {
+            memcpy16(
+                &joker_info_bg_restore[y][0],
+                &se_mat[MAIN_BG_SBB][JOKER_INFO_BG_RECT.top + y][JOKER_INFO_BG_RECT.left],
+                width
+            );
+        }
+    }
+
+    const u32 white_pixel =
+        (JOKER_INFO_BG_PAL_IDX << 24) | (JOKER_INFO_BG_PAL_IDX << 16) |
+        (JOKER_INFO_BG_PAL_IDX << 8) | JOKER_INFO_BG_PAL_IDX;
+    memset32(&tile8_mem[MAIN_BG_CBB][JOKER_INFO_BG_TILE_ID], white_pixel, TILE_SIZE * TILE_SIZE / 4);
+    pal_bg_mem[JOKER_INFO_BG_PAL_IDX] = CLR_WHITE;
+
+    for (int y = JOKER_INFO_BG_RECT.top; y <= JOKER_INFO_BG_RECT.bottom; y++)
+    {
+        memset16(
+            &se_mat[MAIN_BG_SBB][y][JOKER_INFO_BG_RECT.left],
+            JOKER_INFO_BG_TILE_ID,
+            rect_width(&JOKER_INFO_BG_RECT)
+        );
+    }
+}
+
+static void clear_joker_info(void)
+{
+    if (!joker_info_visible)
+    {
+        return;
+    }
+
+    tte_erase_rect_wrapper(JOKER_INFO_TEXT_RECT);
+    int height = rect_height(&JOKER_INFO_BG_RECT);
+    int width = rect_width(&JOKER_INFO_BG_RECT);
+
+    for (int y = 0; y < height; y++)
+    {
+        memcpy16(
+            &se_mat[MAIN_BG_SBB][JOKER_INFO_BG_RECT.top + y][JOKER_INFO_BG_RECT.left],
+            &joker_info_bg_restore[y][0],
+            width
+        );
+    }
+
+    joker_info_visible = false;
+}
+
+static void show_joker_info(JokerObject* joker_object)
+{
+    if (joker_object == NULL || joker_object->joker == NULL)
+    {
+        clear_joker_info();
+        return;
+    }
+
+    int joker_id = joker_object->joker->id;
+
+    draw_joker_info_background();
+    tte_erase_rect_wrapper(JOKER_INFO_TEXT_RECT);
+    tte_printf(
+        "#{P:0,128; cx:0x%X000}%s\n%s\n%s",
+        TTE_BLACK_PB,
+        joker_get_display_name(joker_id),
+        joker_get_effect_line_1(joker_id),
+        joker_get_effect_line_2(joker_id)
+    );
+    joker_info_visible = true;
+}
+
 static inline int game_shop_get_rand_available_joker_id(void)
 {
     // Roll for what rarity the joker will be
@@ -4174,7 +4262,20 @@ static bool jokers_sel_row_on_selection_changed(
                     joker_get_sell_value(joker_object->joker)
                 );
             }
+
+            if (key_is_down(JOKER_INFO_KEY))
+            {
+                show_joker_info(joker_object);
+            }
         }
+        else if (key_is_down(JOKER_INFO_KEY))
+        {
+            clear_joker_info();
+        }
+    }
+    else if (key_is_down(JOKER_INFO_KEY))
+    {
+        clear_joker_info();
     }
 
     if (swapping)
@@ -4216,6 +4317,15 @@ static void jokers_sel_row_on_key_transit(SelectionGrid* selection_grid, Selecti
     JokerObject* joker_object = (JokerObject*)list_get_at_idx(&_owned_jokers_list, selection->x);
     if (joker_object != NULL)
     {
+        if (key_hit(JOKER_INFO_KEY))
+        {
+            show_joker_info(joker_object);
+        }
+        else if (key_released(JOKER_INFO_KEY))
+        {
+            clear_joker_info();
+        }
+
         if (key_hit(SELECT_CARD))
         {
             erase_price_under_sprite_object(joker_object->sprite_object);
@@ -4228,9 +4338,14 @@ static void jokers_sel_row_on_key_transit(SelectionGrid* selection_grid, Selecti
             );
         }
     }
+    else if (key_released(JOKER_INFO_KEY))
+    {
+        clear_joker_info();
+    }
 
     if (key_hit(SELL_KEY))
     {
+        clear_joker_info();
         int sold_joker_idx = selection->x;
 
         // Move the selection away from the jokers so it doesn't point to an invalid place
@@ -4268,11 +4383,29 @@ static inline void game_shop_buy_joker(int shop_joker_idx)
 
 static void shop_top_row_on_key_transit(SelectionGrid* selection_grid, Selection* selection)
 {
+    JokerObject* selected_joker_object = NULL;
+
+    if (selection->x > NEXT_ROUND_BTN_SEL_X)
+    {
+        selected_joker_object =
+            (JokerObject*)list_get_at_idx(&_shop_jokers_list, selection->x - 1);
+    }
+
+    if (key_hit(JOKER_INFO_KEY))
+    {
+        show_joker_info(selected_joker_object);
+    }
+    else if (key_released(JOKER_INFO_KEY))
+    {
+        clear_joker_info();
+    }
+
     if (!key_hit(SELECT_CARD))
         return;
 
     if (selection->x == NEXT_ROUND_BTN_SEL_X)
     {
+        clear_joker_info();
         play_sfx(SFX_BUTTON, MM_BASE_PITCH_RATE, BUTTON_SFX_VOLUME);
 
         // Go to next blind selection game state
@@ -4294,14 +4427,14 @@ static void shop_top_row_on_key_transit(SelectionGrid* selection_grid, Selection
     else
     {
         int shop_joker_idx = selection->x - 1; // - 1 to account for next round button
-        JokerObject* joker_object =
-            (JokerObject*)list_get_at_idx(&_shop_jokers_list, shop_joker_idx);
+        JokerObject* joker_object = selected_joker_object;
         if (joker_object == NULL || list_get_len(&_owned_jokers_list) >= MAX_JOKERS_HELD_SIZE ||
             money < joker_object->joker->value)
         {
             return;
         }
 
+        clear_joker_info();
         game_shop_buy_joker(shop_joker_idx);
 
         // In Balatro the selection actually stays on the purchased joker it's easier to just move
@@ -4356,7 +4489,15 @@ static bool shop_top_row_on_selection_changed(
             int idx = new_selection->x - 1; // -1 to account for next round button
             JokerObject* joker_object = (JokerObject*)list_get_at_idx(&_shop_jokers_list, idx);
             sprite_object_set_focus(joker_object->sprite_object, true);
+            if (key_is_down(JOKER_INFO_KEY))
+            {
+                show_joker_info(joker_object);
+            }
         }
+    }
+    else if (key_is_down(JOKER_INFO_KEY))
+    {
+        clear_joker_info();
     }
 
     return true;

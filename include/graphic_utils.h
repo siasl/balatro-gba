@@ -75,6 +75,9 @@
 /** @def TTE_WHITE_PB */
 #define TTE_WHITE_PB 15 // 0xF
 
+/** @def TTE_BLACK_PB */
+#define TTE_BLACK_PB 11 // 0xB
+
 /** @def TTE_SPECIAL_PB_MULT_OFFSET */
 #define TTE_SPECIAL_PB_MULT_OFFSET 0x1000
 
