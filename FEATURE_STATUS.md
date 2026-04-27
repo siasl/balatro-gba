@@ -2,7 +2,7 @@
 
 This document summarizes what is currently implemented in this Game Boy Advance demake and what is not yet implemented. It is based on the current repository contents, especially the game state flow in `source/game.c`, card and hand logic in `source/card.c` and `source/hand_analysis.c`, blind data in `source/blind.c`, joker behavior in `source/joker.c` and `source/joker_effects.c`, and public TODO comments in headers and source files.
 
-The project is best described as a playable minimal Balatro-style run loop rather than a full Balatro port. Core poker-hand play, scoring, blinds, cashout, a joker shop backed by a typed shop-item wrapper, and a subset of jokers are present. Most higher-level Balatro systems such as deck variants, consumables, vouchers, packs, full blind behavior, collection/meta systems, and menus beyond starting/restarting are not present yet.
+The project is best described as a playable minimal Balatro-style run loop rather than a full Balatro port. Core poker-hand play, scoring, blinds, cashout, a typed-item shop with joker and Buffoon Pack support, and a subset of jokers are present. Most higher-level Balatro systems such as deck variants, consumables, vouchers, non-Buffoon pack families, full blind behavior, collection/meta systems, and menus beyond starting/restarting are not present yet.
 
 ## High-Level Status
 
@@ -15,7 +15,7 @@ The project is best described as a playable minimal Balatro-style run loop rathe
 | Poker hand detection | Implemented | High Card through Flush Five are represented; hand values are now level-aware and reset per run. |
 | Scoring pipeline | Implemented | Base/current hand chips/mult, individual scoring-card chips, joker scoring phases, score accumulation animation, win/lose check. |
 | Blinds | Partially implemented | Small, Big, Boss, and Showdown blind tokens/rewards/requirements exist. Wall/Vessel score requirements, Water/Needle round limits, suit-debuff scoring for Club/Goad/Head/Window, and Eye/Mouth/Psychic hand-restriction validation are wired. |
-| Shop | Partially implemented | Shop generation/storage now uses a typed shop-item wrapper, but only joker items are generated. Buying, selling, rerolling, and next-round flow still match the prior joker shop. |
+| Shop | Partially implemented | Shop generation/storage now uses a typed shop-item wrapper. Slots can generate jokers and occasional Buffoon Packs; vouchers, consumables, and other item families are pending. |
 | Economy | Partially implemented | Money, blind rewards, remaining-hand rewards, interest, joker prices, sell values, and reroll costs are implemented. No debt/credit-card behavior or voucher/economy modifiers. |
 | Jokers | Partially implemented | 53 joker registry entries exist, with many working effects. Most Balatro jokers are absent. |
 | Joker editions | Not implemented | Edition constants and price deltas exist, but new jokers are always base edition and edition effects are not applied. |
@@ -63,13 +63,14 @@ The project is best described as a playable minimal Balatro-style run loop rathe
   - Blind reward, remaining hand reward, interest reward, and held Gold Card payout.
   - Resetting hands, discards, and score for the next blind.
 - Shop supports:
-  - Two typed shop item slots, currently populated only with jokers.
+  - Two typed shop item slots, currently populated with jokers and occasional Buffoon Packs.
   - Random joker selection from currently available jokers.
   - Rarity-weighted joker rolling.
   - Buying jokers if there is room and enough money.
+  - Buying Buffoon Packs, opening joker options, then returning to the same shop visit without consuming the blind.
   - Selling owned jokers for half value.
-  - Rerolling shop jokers with increasing reroll cost.
-  - Returning unbought shop jokers to the available pool when leaving.
+  - Rerolling shop items with increasing reroll cost.
+  - Returning unbought shop/pack-preview jokers to the available pool when leaving.
   - Next Round button.
 - Game-over and win states support:
   - Animated dialog.
@@ -295,10 +296,10 @@ Implemented:
 
 Not implemented:
 
-- Booster packs.
+- Pack families beyond Buffoon Packs.
 - Vouchers.
 - Consumables.
-- Non-joker shop items.
+- Non-joker/non-Buffoon shop item families.
 - Coupon/sale mechanics.
 - Economy modifiers from vouchers or deck backs.
 - Tags from skipping blinds.
@@ -350,7 +351,7 @@ Not implemented or TODO:
 
 Implemented:
 
-- State table for splash, menu, playing, round-end, shop, blind-select, lose, and win states.
+- State table for splash, menu, playing, round-end, shop, pack-open, blind-select, lose, and win states.
 - Sprite abstraction.
 - Selection grid abstraction.
 - Button abstraction.
@@ -383,7 +384,7 @@ Major gameplay systems absent:
 - Planet card UI/inventory/acquisition beyond the debug upgrade shortcut.
 - Spectral cards.
 - Vouchers.
-- Booster packs.
+- Pack families beyond Buffoon Packs.
 - Tags from skipped blinds.
 - Most boss blind effects.
 - Run seed entry/display.
@@ -423,8 +424,8 @@ Blind system gaps:
 Shop gaps:
 
 - Shop inventory is fixed to at most two item slots.
-- Shop cannot yet generate packs, vouchers, tarot, planet, spectral, or playing-card items.
-- Non-joker item generation/pools are not implemented yet.
+- Shop can generate jokers and Buffoon Packs only; vouchers, tarot, planet, spectral, and playing-card items are pending.
+- Non-joker/non-Buffoon item generation/pools are not implemented yet.
 - No item descriptions or inspection UI.
 
 Menu/meta gaps:
@@ -446,7 +447,7 @@ Menu/meta gaps:
 - `MAX_SHOP_JOKERS` is fixed at 2 and explicitly marked as needing future dynamic item support.
 - Interest constants are fixed and explicitly marked as needing future support for interest-related jokers/vouchers.
 - Some declared joker events are not dispatched in current gameplay flow, limiting future joker behavior until those hooks are connected.
-- The independent/non-card joker scoring path should be reviewed carefully: `joker_object_score()` currently dereferences `card_object->card` before effect functions can reject events that do not use a scored card.
+- Non-card joker events are null-card safe, but many events still dispatch immediately without a dedicated animation substate.
 
 ## Test Coverage Status
 
@@ -456,6 +457,10 @@ Implemented tests:
 - List tests, including insertion, removal, iteration, and swap.
 - Bitset tests.
 - Utility formatting tests for suffixed integer strings.
+- Pure blind helper tests.
+- Hand-level helper tests.
+- Card-modifier helper tests.
+- Pack helper tests.
 
 Not covered by automated tests:
 

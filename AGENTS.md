@@ -4,7 +4,7 @@ This file is a quick architectural map for agentic coding runs. It is meant to h
 
 ## Project Summary
 
-Balatro-GBA is a Game Boy Advance demake of Balatro written in C using devkitARM/libtonc and Maxmod. The current game is a playable minimal Balatro-style run loop: splash screen, main menu, blind selection, round play, scoring, round-end cashout, a typed-item shop that currently still sells jokers only, win/lose, and restart.
+Balatro-GBA is a Game Boy Advance demake of Balatro written in C using devkitARM/libtonc and Maxmod. The current game is a playable minimal Balatro-style run loop: splash screen, main menu, blind selection, round play, scoring, round-end cashout, a typed-item shop with jokers and Buffoon Packs, win/lose, and restart.
 
 It is not a full Balatro implementation yet. See `FEATURE_STATUS.md` for the current implemented/not-implemented matrix and `docs/specs/` for implementation specs for planned systems.
 
@@ -41,7 +41,7 @@ This file should stay practical. If you discover a costly invariant, workflow tr
 - Sprites have ownership. Destroying `CardObject` or `JokerObject` normally destroys its sprite object too.
 - Card array order and visual order differ. Hand selection index is converted through `hand_sel_idx_to_card_idx()`.
 - Sorting/reordering cards destroys and recreates sprites to preserve object layers.
-- Shop logic now routes through a `ShopItem` wrapper in `source/game.c`, but only joker items are generated today.
+- Shop logic now routes through a `ShopItem` wrapper in `source/game.c`. Jokers and Buffoon Pack items are generated today; other shop families remain pending.
 - Boss blinds exist as data/graphics with an effect metadata layer. Wall/Vessel requirements, Water/Needle limits, suit-debuff scoring, and Eye/Mouth/Psychic hand-restriction validation are wired, but most boss effects are still pending.
 - The card model includes suit/rank plus enhancement, edition, and seal fields. Bonus, Mult, Steel, Gold, and Wild helpers are wired; most modifier acquisition/rendering behavior is still pending.
 - GBA constraints matter: prefer small static tables, predictable memory, and cheap per-frame logic.
@@ -196,11 +196,11 @@ Important groups:
   - `hand[MAX_HAND_SIZE]`
   - `played[MAX_SELECTION_SIZE]`
   - `discard_pile[MAX_DECK_SIZE]`
-- Joker lists:
+- Joker and shop lists:
   - `_owned_jokers_list`
   - `_discarded_jokers_list`
   - `_expired_jokers_list`
-  - `_shop_jokers_list`
+  - `_shop_items_list`
 - Shop joker availability: `_avail_jokers_bitset`.
 
 `include/game_variables.h` defines an empty `GameVariables` struct marked WIP. Do not assume current gameplay state is inside it.
@@ -394,7 +394,7 @@ Important functions:
 - `game_shop_process_user_input()`
 - `game_shop_on_exit()`
 
-The planned generic shop refactor is specified in `docs/specs/generic-shop-items.md`.
+Remaining generic shop expansion work is specified in `docs/specs/generic-shop-items.md`.
 
 ## UI and Selection Architecture
 
@@ -582,7 +582,7 @@ Recommended implementation order:
 - Current deck max-size calculation is tailored to current 52-card/no-modifier assumptions.
 - Joker copy effects need care to avoid Blueprint/Brainstorm loops.
 - Suit-debuff blinds reuse `card_has_suit_for_scoring()`, so Wild cards are treated as debuffed by every suit boss.
-- Shop generation is still joker-only even though the storage/buy/reroll path is typed now.
+- Shop generation currently covers jokers and Buffoon Packs only, even though the storage/buy/reroll path is typed.
 - Main menu supports the normal play path and a shop-testing shortcut. Other menu paths remain unimplemented.
 - `PAUSE_GAME` is still not a real pause menu; it is currently used as a debug Planet-upgrade shortcut during `HAND_SELECT`.
 - `PEEK_DECK` is still unimplemented.
@@ -613,9 +613,9 @@ Add a new game state:
 
 Add a new shop item type:
 
-1. Prefer implementing `docs/specs/generic-shop-items.md` first.
-2. Replace joker-only list assumptions with typed shop items.
-3. Keep existing joker shop behavior working before adding new item content.
+1. Start from the existing `ShopItem` wrapper and `_shop_items_list`.
+2. Extend item-specific generation, buy, cleanup, and availability behavior.
+3. Keep existing joker and Buffoon Pack behavior working before adding new item content.
 
 Add card modifiers:
 

@@ -10,14 +10,22 @@ Relevant files:
 
 - `source/game.c`
 - `include/game.h`
+- `include/pack.h`
 
 Current shop assumptions:
 
 - `MAX_SHOP_JOKERS` is 2.
-- `_shop_jokers_list` stores `JokerObject*`.
-- Shop item creation directly creates joker objects.
-- Shop selection assumes one next-round button plus joker items.
-- Reroll only rerolls jokers.
+- `_shop_items_list` stores typed `ShopItem*` entries.
+- Implemented item kinds are `SHOP_ITEM_JOKER` and `SHOP_ITEM_PACK`.
+- Buffoon Pack items reuse a preview joker sprite in the shop slot and store `PackType`/`PackSize`.
+- Shop selection assumes one next-round button plus typed shop items.
+- Reroll rerolls the current typed shop items and returns unbought joker/pack-preview IDs to availability.
+
+Still pending:
+
+- Voucher, consumable, playing-card, tarot, planet, and spectral shop item families.
+- Item-family-specific art, descriptions, and tooltips.
+- Weighted generation rules beyond the current joker plus occasional Buffoon Pack pass.
 
 ## Requirements
 
@@ -36,6 +44,8 @@ Current shop assumptions:
 - Do not require all future item types to be implemented immediately.
 
 ## Proposed Data Model
+
+Status: partially implemented. The current `ShopItem` is intentionally smaller than the long-term shape below, with `SHOP_ITEM_JOKER` and `SHOP_ITEM_PACK` implemented first.
 
 ```c
 typedef enum ShopItemType
@@ -66,7 +76,7 @@ typedef struct ShopItem
 } ShopItem;
 ```
 
-Replace `_shop_jokers_list` with:
+Current typed shop item list:
 
 ```c
 static List _shop_items_list;
@@ -89,11 +99,11 @@ Joker-specific availability remains in joker code initially.
 
 First milestone:
 
-- Generate two joker items exactly as today, but through `ShopItem`.
+- Generate two joker items exactly as today, but through `ShopItem`. Complete.
 
 Second milestone:
 
-- Add one pack slot.
+- Add pack item support. Complete for occasional Buffoon Packs.
 
 Third milestone:
 
@@ -153,10 +163,9 @@ Manual tests:
 
 ## Milestones
 
-1. Introduce `ShopItem` wrapping existing joker items.
-2. Replace shop joker list with shop item list.
-3. Preserve current shop behavior.
-4. Add pack item type.
-5. Add voucher item type.
-6. Add consumable item type.
-
+1. Introduce `ShopItem` wrapping existing joker items. Complete.
+2. Replace shop joker list with shop item list. Complete.
+3. Preserve current shop behavior. Complete for joker buy/sell/reroll/next-round flow.
+4. Add pack item type. Complete for Buffoon Packs.
+5. Add voucher item type. Pending.
+6. Add consumable item type. Pending.

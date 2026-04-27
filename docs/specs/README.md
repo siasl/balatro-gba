@@ -15,6 +15,8 @@ Recommended implementation order:
 9. [Deck Selection and Stakes](deck-selection-and-stakes.md)
 10. [Save, Meta, and Utility UI](save-meta-and-utility-ui.md)
 
+Current roadmap note: the generic shop foundation and Buffoon Pack flow are now partially complete. The next pack slice is Celestial Packs / real Planet acquisition; later shop expansion can add vouchers, consumables, and additional item pools.
+
 Each spec includes:
 
 - Goal and scope.
@@ -32,4 +34,3 @@ Shared implementation principles:
 - Add the smallest generic abstraction that unlocks multiple content types.
 - Avoid mixing large refactors with content additions unless the refactor is the feature.
 - Add unit tests for pure logic, and keep hardware/UI behavior isolated behind narrow helpers where practical.
-

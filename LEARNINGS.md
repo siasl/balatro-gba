@@ -85,7 +85,8 @@ Use the scope ladder when deciding where a new insight belongs:
 
 ## Shop and Economy
 
-- The shop now stores typed `ShopItem` wrappers even though only joker items are generated. New shop content should extend the wrapper instead of reintroducing joker-only paths.
+- The shop now stores typed `ShopItem` wrappers. New shop content should extend the wrapper instead of reintroducing joker-only paths.
+- If a shop item is removed while temporarily leaving the shop, reseed the `SelectionGrid` through the normal selection-change callback before accepting input again. Stale selections can leave focus/highlights wrong and route actions to missing items.
 - Reroll has two responsibilities: destroy current shop objects and restore unbought items to their availability pools.
 - Buying a joker removes it from shop ownership and transfers it to owned ownership.
 - Selling a joker changes money, restores availability, removes ownership hooks, and starts a discard animation.

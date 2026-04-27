@@ -10,10 +10,19 @@ Relevant files:
 
 - `source/game.c`
 - `include/game.h`
+- `include/pack.h`
+- `source/pack.c`
 - `source/joker.c`
 - `source/joker_effects.c`
 
-The shop currently creates up to `MAX_SHOP_JOKERS` joker objects directly. There is no generic shop item, pack state, consumable UI, or pack-opening flow.
+The shop now uses typed `ShopItem` wrappers and can generate occasional Buffoon Pack items alongside joker items. `GAME_STATE_PACK_OPEN` exists and opens Buffoon Packs by generating joker options, allowing one pick, returning unpicked options to availability, and returning to the same shop visit without consuming the blind.
+
+Still pending:
+
+- Celestial Pack generation and real Planet acquisition.
+- Arcana, Spectral, and Standard pack option generation.
+- Pack-specific art, descriptions, and tooltip UI.
+- Consumable inventory.
 
 ## Requirements
 
@@ -119,6 +128,8 @@ typedef struct PackOption
 
 ## Buffoon Pack First Implementation
 
+Status: complete for the first playable pass.
+
 When opened:
 
 - Generate `options_count` available jokers.
@@ -133,16 +144,7 @@ When opened:
 
 ## Shop Integration
 
-This spec depends on or should be coordinated with [Generic Shop Items](generic-shop-items.md).
-
-Minimum transitional approach:
-
-- Keep joker shop slots.
-- Add a separate pack slot in the shop state.
-
-Preferred approach:
-
-- Implement generic shop items first, then add pack item behavior.
+Status: partially complete. The shop uses `_shop_items_list` and typed `ShopItem` wrappers for `SHOP_ITEM_JOKER` and `SHOP_ITEM_PACK`. Buffoon Packs currently reuse a preview joker sprite in the shop slot until real pack art/tooltips exist.
 
 ## UI Requirements
 
@@ -175,10 +177,9 @@ Manual tests:
 
 ## Milestones
 
-1. Add pack data structs.
-2. Add pack-open game state.
-3. Implement Buffoon Pack generation and option selection.
-4. Integrate a pack slot in shop.
-5. Add Celestial Pack after hand levels exist.
+1. Add pack data structs. Complete.
+2. Add pack-open game state. Complete.
+3. Implement Buffoon Pack generation and option selection. Complete.
+4. Integrate a pack item into the typed shop. Complete for occasional Buffoon Packs.
+5. Add Celestial Pack now that hand levels exist. Next.
 6. Add Arcana/Standard/Spectral after card modifiers and consumables exist.
-
