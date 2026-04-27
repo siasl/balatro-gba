@@ -3,9 +3,8 @@
  *
  * @brief Booster pack data model.
  *
- * Phase 1 only the Buffoon Pack is functional. The PackOption tagged-union
- * reserves space for planet/tarot/spectral/playing-card payloads, but only
- * PACK_OPTION_JOKER is wired in shop/pack-open flow today.
+ * Buffoon and Celestial Packs are wired into the shop/pack-open flow.
+ * Other pack families remain reserved for later slices.
  */
 #ifndef PACK_H
 #define PACK_H
@@ -20,13 +19,34 @@ typedef uint32_t u32;
 #include <tonc.h>
 #endif
 
+#ifndef PACK_HOST_TEST
+#include "hand_levels.h"
+#else
+typedef enum PlanetType
+{
+    PLANET_PLUTO,
+    PLANET_MERCURY,
+    PLANET_URANUS,
+    PLANET_VENUS,
+    PLANET_SATURN,
+    PLANET_JUPITER,
+    PLANET_EARTH,
+    PLANET_MARS,
+    PLANET_NEPTUNE,
+    PLANET_PLANET_X,
+    PLANET_CERES,
+    PLANET_ERIS,
+    PLANET_MAX
+} PlanetType;
+#endif
+
 struct JokerObject;
 typedef struct JokerObject JokerObject;
 
 typedef enum PackType
 {
     PACK_BUFFOON,
-    PACK_CELESTIAL,  // reserved, not implemented
+    PACK_CELESTIAL,
     PACK_ARCANA,     // reserved, not implemented
     PACK_SPECTRAL,   // reserved, not implemented
     PACK_STANDARD,   // reserved, not implemented
@@ -54,7 +74,7 @@ typedef enum PackOptionType
 {
     PACK_OPTION_NONE,
     PACK_OPTION_JOKER,
-    PACK_OPTION_PLANET,        // reserved, not implemented
+    PACK_OPTION_PLANET,
     PACK_OPTION_TAROT,         // reserved, not implemented
     PACK_OPTION_SPECTRAL,      // reserved, not implemented
     PACK_OPTION_PLAYING_CARD,  // reserved, not implemented
@@ -66,7 +86,7 @@ typedef struct PackOption
     union
     {
         JokerObject* joker;
-        int planet_id;
+        PlanetType planet;
         int tarot_id;
         int spectral_id;
         // CardObject* card; // reserved
@@ -110,6 +130,23 @@ int pack_pick_distinct_joker_ids(
     int max_id,
     int count,
     int* out_ids,
+    PackRngFunc rng
+);
+
+/**
+ * @brief Pure helper: pick `count` distinct Planet cards, writing them to
+ * `out_planets`. Uses `rng()` for randomness and never mutates global state.
+ *
+ * @param count        Number of distinct planets to pick.
+ * @param out_planets  Destination array of size at least `count`.
+ * @param rng          Pointer to a function returning a non-negative int. Lets
+ *                     tests inject deterministic randomness.
+ * @return Number of Planets actually written. May be less than `count` if
+ *         `count` exceeds PLANET_MAX.
+ */
+int pack_pick_distinct_planets(
+    int count,
+    PlanetType* out_planets,
     PackRngFunc rng
 );
 

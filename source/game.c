@@ -451,6 +451,7 @@ static const Rect GAME_LOSE_MSG_TEXT_RECT   = {104,     72,     UNDEFINED, UNDEF
 // 1 character to the right of GAME_LOSE
 static const Rect GAME_WIN_MSG_TEXT_RECT    = {112,      72,     UNDEFINED, UNDEFINED};
 static const Rect MAIN_MENU_TEST_OPTIONS_RECT = {64,    136,    176,       144      };
+static const Rect PACK_OPEN_TEXT_RECT       = {16,      48,     224,       144      };
 
 static const BG_POINT HELD_JOKERS_POS       = {108,     10};
 static const BG_POINT JOKER_DISCARD_TARGET  = {240,     30};
@@ -4653,14 +4654,16 @@ static void game_shop_create_items(void)
     shop_items_clear(false);
 
     // Booster-pack injection: with ~30% probability, replace the second shop
-    // slot with a Buffoon Pack. Simple stochastic approach for the first
+    // slot with a pack. Simple stochastic approach for the first
     // pass; the proper solution will route through the generic-shop-items
     // refactor.
     const int PACK_SLOT_CHANCE_PERCENT = 30;
     bool pack_in_slot[MAX_SHOP_JOKERS] = {false};
+    PackType pack_type_in_slot[MAX_SHOP_JOKERS] = {PACK_BUFFOON};
     if (MAX_SHOP_JOKERS > 1 && (random() % 100) < PACK_SLOT_CHANCE_PERCENT)
     {
         pack_in_slot[1] = true;
+        pack_type_in_slot[1] = (random() % 2 == 0) ? PACK_BUFFOON : PACK_CELESTIAL;
     }
 
     for (int i = 0; i < MAX_SHOP_JOKERS; i++)
@@ -4693,7 +4696,7 @@ static void game_shop_create_items(void)
         ShopItem* shop_item = NULL;
         if (pack_in_slot[i])
         {
-            shop_item = shop_item_new_pack(PACK_BUFFOON, PACK_SIZE_NORMAL, joker_id);
+            shop_item = shop_item_new_pack(pack_type_in_slot[i], PACK_SIZE_NORMAL, joker_id);
         }
         if (shop_item == NULL)
         {
@@ -5344,7 +5347,7 @@ static void game_shop_reseed_selection_after_pack_return(void)
 }
 
 // ----------------------------------------------------------------------------
-// Pack-open state (Buffoon pack only for now)
+// Pack-open state
 // ----------------------------------------------------------------------------
 
 #define PACK_OPEN_MAX_OPTIONS 8
@@ -5413,6 +5416,7 @@ static void s_pack_clear_options(void)
         opt->joker = NULL;
     }
     _pack_options_count = 0;
+    tte_erase_rect_wrapper(PACK_OPEN_TEXT_RECT);
 }
 
 // Position option sprites in a horizontal row centered around mid-screen.
@@ -5449,43 +5453,106 @@ static void s_pack_update_focus(void)
     }
 }
 
+static void s_pack_draw_planet_options_text(void)
+{
+    tte_erase_rect_wrapper(PACK_OPEN_TEXT_RECT);
+
+    tte_printf(
+        "#{P:%d,%d; cx:0x%X000}%s\nPick %d",
+        PACK_OPEN_TEXT_RECT.left,
+        PACK_OPEN_TEXT_RECT.top,
+        TTE_WHITE_PB,
+        pack_get_display_name(_current_pack.type, _current_pack.size),
+        _pack_picks_remaining
+    );
+
+    for (int i = 0; i < _pack_options_count; i++)
+    {
+        PackOption* opt = &_pack_options[i];
+        if (opt->type != PACK_OPTION_PLANET)
+        {
+            continue;
+        }
+
+        PlanetType planet = opt->planet;
+        enum HandType hand_type = planet_get_hand_type(planet);
+        const char* planet_name = planet_get_display_name(planet);
+        const char* hand_name = hand_level_get_display_name(hand_type);
+        const char* selector = (i == _pack_selection_idx) ? ">" : " ";
+
+        tte_printf(
+            "#{P:%d,%d; cx:0x%X000}%s %s - %s",
+            PACK_OPEN_TEXT_RECT.left,
+            PACK_OPEN_TEXT_RECT.top + 24 + i * 10,
+            (i == _pack_selection_idx) ? TTE_YELLOW_PB : TTE_WHITE_PB,
+            selector,
+            planet_name ? planet_name : "Planet",
+            hand_name ? hand_name : "Hand"
+        );
+    }
+}
+
+static void s_pack_refresh_ui(void)
+{
+    s_pack_update_focus();
+    if (_current_pack.type == PACK_CELESTIAL)
+    {
+        s_pack_draw_planet_options_text();
+    }
+}
+
 static void game_pack_open_on_init(GameVariables* vars)
 {
     // Hide the shop's existing item sprites while the pack is open.
     s_pack_set_shop_sprites_hidden(true);
+    tte_erase_rect_wrapper(PACK_OPEN_TEXT_RECT);
 
     _pack_options_count = 0;
     _pack_selection_idx = 0;
     _pack_picks_remaining = _current_pack.picks_allowed;
 
-    // Generate option_count distinct jokers. The preview joker that lived in
-    // the bought shop slot has already been freed before transitioning here,
-    // so its ID is back in the availability bitset and may be drawn again.
-    int picked_ids[PACK_OPEN_MAX_OPTIONS] = {0};
     int n = _current_pack.options_count;
     if (n > PACK_OPEN_MAX_OPTIONS)
         n = PACK_OPEN_MAX_OPTIONS;
 
-    int picked = pack_pick_distinct_joker_ids(
-        &_avail_jokers_bitset,
-        (int)get_joker_registry_size(),
-        n,
-        picked_ids,
-        s_pack_random
-    );
-
-    for (int i = 0; i < picked; i++)
+    if (_current_pack.type == PACK_CELESTIAL)
     {
-        int joker_id = picked_ids[i];
-        // Mark unavailable while owned by the pack, mirroring shop behavior.
-        set_shop_joker_avail(joker_id, false);
-        PackOption* opt = &_pack_options[_pack_options_count++];
-        opt->type = PACK_OPTION_JOKER;
-        opt->joker = joker_object_new(joker_new(joker_id));
+        PlanetType picked_planets[PACK_OPEN_MAX_OPTIONS] = {0};
+        int picked = pack_pick_distinct_planets(n, picked_planets, s_pack_random);
+        for (int i = 0; i < picked; i++)
+        {
+            PackOption* opt = &_pack_options[_pack_options_count++];
+            opt->type = PACK_OPTION_PLANET;
+            opt->planet = picked_planets[i];
+        }
+    }
+    else
+    {
+        // Generate option_count distinct jokers. The preview joker that lived in
+        // the bought shop slot has already been freed before transitioning here,
+        // so its ID is back in the availability bitset and may be drawn again.
+        int picked_ids[PACK_OPEN_MAX_OPTIONS] = {0};
+        int picked = pack_pick_distinct_joker_ids(
+            &_avail_jokers_bitset,
+            (int)get_joker_registry_size(),
+            n,
+            picked_ids,
+            s_pack_random
+        );
+
+        for (int i = 0; i < picked; i++)
+        {
+            int joker_id = picked_ids[i];
+            // Mark unavailable while owned by the pack, mirroring shop behavior.
+            set_shop_joker_avail(joker_id, false);
+            PackOption* opt = &_pack_options[_pack_options_count++];
+            opt->type = PACK_OPTION_JOKER;
+            opt->joker = joker_object_new(joker_new(joker_id));
+        }
     }
 
     s_pack_layout_option_sprites();
-    s_pack_update_focus();
+    s_pack_refresh_ui();
 
     state_info[GAME_STATE_PACK_OPEN].substate = PACK_OPEN_PICKING;
 }
@@ -5508,7 +5575,7 @@ static void game_pack_open_on_update(GameVariables* vars)
     {
         if (_pack_options_count == 0)
         {
-            // Nothing to pick (no jokers were available); just exit.
+            // Nothing to pick; just exit.
             state_info[GAME_STATE_PACK_OPEN].substate = PACK_OPEN_EXIT;
             return;
         }
@@ -5516,13 +5583,13 @@ static void game_pack_open_on_update(GameVariables* vars)
         if (key_hit(KEY_LEFT) && _pack_selection_idx > 0)
         {
             _pack_selection_idx--;
-            s_pack_update_focus();
+            s_pack_refresh_ui();
             play_sfx(SFX_BUTTON, MM_BASE_PITCH_RATE, BUTTON_SFX_VOLUME);
         }
         else if (key_hit(KEY_RIGHT) && _pack_selection_idx < _pack_options_count - 1)
         {
             _pack_selection_idx++;
-            s_pack_update_focus();
+            s_pack_refresh_ui();
             play_sfx(SFX_BUTTON, MM_BASE_PITCH_RATE, BUTTON_SFX_VOLUME);
         }
         else if (key_hit(SELECT_CARD))
@@ -5550,6 +5617,15 @@ static void game_pack_open_on_update(GameVariables* vars)
                     _pack_picks_remaining = 0;
                 }
             }
+            else if (opt->type == PACK_OPTION_PLANET)
+            {
+                if (hand_level_upgrade_for_planet(opt->planet))
+                {
+                    opt->type = PACK_OPTION_NONE;
+                    if (_pack_picks_remaining > 0)
+                        _pack_picks_remaining--;
+                }
+            }
 
             if (_pack_picks_remaining == 0)
             {
@@ -5558,11 +5634,11 @@ static void game_pack_open_on_update(GameVariables* vars)
             else if (_pack_selection_idx >= _pack_options_count)
             {
                 _pack_selection_idx = _pack_options_count - 1;
-                s_pack_update_focus();
+                s_pack_refresh_ui();
             }
             else
             {
-                s_pack_update_focus();
+                s_pack_refresh_ui();
             }
         }
         else if (key_hit(DESELECT_CARDS) || key_hit(KEY_SELECT))

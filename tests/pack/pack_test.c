@@ -38,10 +38,41 @@ static void test_buffoon_jumbo_and_mega_info(void)
     assert(mega->picks_allowed == 2);
 }
 
+static void test_celestial_info(void)
+{
+    const PackInfo* normal = pack_get_info(PACK_CELESTIAL, PACK_SIZE_NORMAL);
+    assert(normal != NULL);
+    assert(normal->type == PACK_CELESTIAL);
+    assert(normal->size == PACK_SIZE_NORMAL);
+    assert(normal->options_count == 3);
+    assert(normal->picks_allowed == 1);
+    assert(normal->price == 4);
+
+    const PackInfo* jumbo = pack_get_info(PACK_CELESTIAL, PACK_SIZE_JUMBO);
+    assert(jumbo != NULL);
+    assert(jumbo->options_count == 5);
+    assert(jumbo->picks_allowed == 1);
+    assert(jumbo->price == 6);
+
+    const PackInfo* mega = pack_get_info(PACK_CELESTIAL, PACK_SIZE_MEGA);
+    assert(mega != NULL);
+    assert(mega->options_count == 5);
+    assert(mega->picks_allowed == 2);
+    assert(mega->price == 8);
+}
+
+static void test_celestial_display_names(void)
+{
+    assert(pack_get_display_name(PACK_CELESTIAL, PACK_SIZE_NORMAL) != NULL);
+    assert(pack_get_display_name(PACK_CELESTIAL, PACK_SIZE_JUMBO) != NULL);
+    assert(pack_get_display_name(PACK_CELESTIAL, PACK_SIZE_MEGA) != NULL);
+}
+
 static void test_unimplemented_pack_returns_null(void)
 {
-    assert(pack_get_info(PACK_CELESTIAL, PACK_SIZE_NORMAL) == NULL);
     assert(pack_get_info(PACK_ARCANA, PACK_SIZE_NORMAL) == NULL);
+    assert(pack_get_info(PACK_SPECTRAL, PACK_SIZE_NORMAL) == NULL);
+    assert(pack_get_info(PACK_STANDARD, PACK_SIZE_NORMAL) == NULL);
 }
 
 static void test_pick_distinct_joker_ids_returns_distinct_avail(void)
@@ -106,14 +137,70 @@ static void test_pick_distinct_joker_ids_handles_empty(void)
     assert(got == 0);
 }
 
+static void test_pick_distinct_planets_returns_distinct_valid_planets(void)
+{
+    s_rng_counter = 0;
+    PlanetType picked[5] = {PLANET_MAX};
+    int got = pack_pick_distinct_planets(5, picked, rng_seq);
+    assert(got == 5);
+
+    for (int i = 0; i < got; i++)
+    {
+        assert(picked[i] >= PLANET_PLUTO);
+        assert(picked[i] < PLANET_MAX);
+
+        for (int j = i + 1; j < got; j++)
+        {
+            assert(picked[i] != picked[j]);
+        }
+    }
+}
+
+static void test_pick_distinct_planets_caps_at_planet_count(void)
+{
+    s_rng_counter = 0;
+    PlanetType picked[PLANET_MAX + 2];
+    for (int i = 0; i < PLANET_MAX + 2; i++)
+    {
+        picked[i] = PLANET_MAX;
+    }
+
+    int got = pack_pick_distinct_planets(PLANET_MAX + 2, picked, rng_seq);
+    assert(got == PLANET_MAX);
+    assert(picked[PLANET_MAX] == PLANET_MAX);
+    assert(picked[PLANET_MAX + 1] == PLANET_MAX);
+
+    for (int i = 0; i < got; i++)
+    {
+        for (int j = i + 1; j < got; j++)
+        {
+            assert(picked[i] != picked[j]);
+        }
+    }
+}
+
+static void test_pick_distinct_planets_handles_empty_request(void)
+{
+    PlanetType picked[1] = {PLANET_MAX};
+    s_rng_counter = 0;
+    int got = pack_pick_distinct_planets(0, picked, rng_seq);
+    assert(got == 0);
+    assert(picked[0] == PLANET_MAX);
+}
+
 int main(void)
 {
     test_buffoon_normal_info();
     test_buffoon_jumbo_and_mega_info();
+    test_celestial_info();
+    test_celestial_display_names();
     test_unimplemented_pack_returns_null();
     test_pick_distinct_joker_ids_returns_distinct_avail();
     test_pick_distinct_joker_ids_caps_at_available_count();
     test_pick_distinct_joker_ids_handles_empty();
+    test_pick_distinct_planets_returns_distinct_valid_planets();
+    test_pick_distinct_planets_caps_at_planet_count();
+    test_pick_distinct_planets_handles_empty_request();
     printf("All pack tests passed.\n");
     return 0;
 }

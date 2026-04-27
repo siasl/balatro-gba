@@ -15,11 +15,15 @@ Relevant files:
 - `source/joker.c`
 - `source/joker_effects.c`
 
-The shop now uses typed `ShopItem` wrappers and can generate occasional Buffoon Pack items alongside joker items. `GAME_STATE_PACK_OPEN` exists and opens Buffoon Packs by generating joker options, allowing one pick, returning unpicked options to availability, and returning to the same shop visit without consuming the blind.
+The shop now uses typed `ShopItem` wrappers and can generate occasional Buffoon or Celestial Pack items alongside joker items. `GAME_STATE_PACK_OPEN` exists and opens packs, returning to the same shop visit without consuming the blind after the pack resolves.
+
+Implemented pack families:
+
+- Buffoon Packs generate distinct joker options, allow the configured number of picks, return unpicked jokers to availability, and preserve the existing Buffoon behavior.
+- Celestial Packs generate distinct Planet options as text-only rows. Picking a Planet immediately upgrades its matching hand level; it does not create or store a consumable card.
 
 Still pending:
 
-- Celestial Pack generation and real Planet acquisition.
 - Arcana, Spectral, and Standard pack option generation.
 - Pack-specific art, descriptions, and tooltip UI.
 - Consumable inventory.
@@ -72,13 +76,13 @@ typedef struct PackInfo
 } PackInfo;
 ```
 
-Recommended first pack:
+Implemented packs:
 
 - Buffoon Pack: generate joker options, choose one.
+- Celestial Pack: generate distinct text-only Planet options, choose the configured number, and immediately apply hand-level upgrades.
 
 Later:
 
-- Celestial Pack: generate planet options.
 - Arcana Pack: generate tarot options.
 - Standard Pack: generate playing cards.
 - Spectral Pack: generate spectral options.
@@ -142,9 +146,27 @@ When opened:
 - If skipped:
   - Destroy all options and return them to availability.
 
+## Celestial Pack First Implementation
+
+Status: complete for the smallest playable Planet-acquisition slice.
+
+When opened:
+
+- Generate `options_count` distinct Planets using `pack_pick_distinct_planets()`.
+- Render options as text rows with Planet name and target hand name.
+- Show pack name and remaining picks in the pack-open text area.
+- If selected:
+  - Immediately call the Planet upgrade helper for that Planet.
+  - Remove that option from further picking.
+  - Exit once `picks_allowed` choices have been used.
+- If skipped:
+  - Exit without changing hand levels.
+
+This slice intentionally does not add consumable slots, held Planet cards, card-style Planet art, or inventory persistence. Celestial Pack choices are a direct acquisition/use path.
+
 ## Shop Integration
 
-Status: partially complete. The shop uses `_shop_items_list` and typed `ShopItem` wrappers for `SHOP_ITEM_JOKER` and `SHOP_ITEM_PACK`. Buffoon Packs currently reuse a preview joker sprite in the shop slot until real pack art/tooltips exist.
+Status: partially complete. The shop uses `_shop_items_list` and typed `ShopItem` wrappers for `SHOP_ITEM_JOKER` and `SHOP_ITEM_PACK`. Buffoon and Celestial Packs currently reuse a preview joker sprite in the shop slot until real pack art/tooltips exist.
 
 ## UI Requirements
 
@@ -164,6 +186,8 @@ Pure tests:
 
 - Pack option count and picks allowed are correct.
 - Buffoon pack does not generate unavailable jokers.
+- Celestial pack generates distinct Planet choices.
+- Picking a Celestial Planet immediately upgrades only the matching hand.
 - Picked joker moves to owned list.
 - Unpicked jokers return to availability.
 - Pack cannot add joker if owned joker slots are full.
@@ -173,6 +197,7 @@ Manual tests:
 - Buy pack from shop.
 - Open pack.
 - Pick joker.
+- Pick Planet and verify the hand level/chips/mult update.
 - Return to shop without corrupting shop selection or sprites.
 
 ## Milestones
@@ -181,5 +206,5 @@ Manual tests:
 2. Add pack-open game state. Complete.
 3. Implement Buffoon Pack generation and option selection. Complete.
 4. Integrate a pack item into the typed shop. Complete for occasional Buffoon Packs.
-5. Add Celestial Pack now that hand levels exist. Next.
+5. Add Celestial Pack. Complete for text-only immediate Planet upgrades.
 6. Add Arcana/Standard/Spectral after card modifiers and consumables exist.

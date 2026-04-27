@@ -11,8 +11,14 @@ Relevant files:
 - `include/game.h`
 - `source/game.c`
 - `source/hand_analysis.c`
+- `include/hand_levels.h`
+- `source/hand_levels.c`
+- `include/pack.h`
+- `source/pack.c`
 
-`source/game.c` currently uses a static `hand_base_values[]` table for chips, mult, and display names. There is no per-hand level state and no consumable/card object for planets.
+Hand values are level-aware through `source/hand_levels.c`, and new runs reset hand levels to level 1. Planet-to-hand mapping, display-name lookup, upgrade helpers, and pure tests are implemented.
+
+Celestial Packs now provide the smallest playable real Planet acquisition path: the shop can offer a Celestial Pack, the pack-open state shows distinct text-only Planet options, and picking a Planet immediately upgrades its matching hand level. This is not a consumable inventory yet; Planets are acquired and used in the same action.
 
 ## Requirements
 
@@ -111,7 +117,12 @@ When a hand is selected:
 
 ### Planet Use
 
-Initial implementation may expose a debug/test helper before UI:
+Implemented paths:
+
+- Debug/test helper during hand selection can still apply the current hand's matching Planet upgrade.
+- Celestial Pack options call the Planet upgrade helper immediately when selected.
+
+The current gameplay path is equivalent to:
 
 ```c
 void use_planet(enum PlanetType planet)
@@ -120,7 +131,7 @@ void use_planet(enum PlanetType planet)
 }
 ```
 
-Then wire into packs/shop once consumables exist.
+There is still no held Planet card object, consumable slot, or delayed-use inventory.
 
 ## UI Requirements
 
@@ -130,8 +141,16 @@ Minimum:
 - Target hand type.
 - Current level or resulting level.
 
+Current implemented slice:
+
+- Celestial Pack options are rendered as text rows with Planet name and target hand name.
+- The chosen option is highlighted in text.
+- Picking a Planet immediately applies the level upgrade.
+
 Later:
 
+- Card-style Planet art.
+- Consumable inventory and delayed use.
 - Animated "Level Up" message.
 - Updated chips/mult preview.
 
@@ -147,6 +166,7 @@ Pure tests:
 Manual tests:
 
 - Upgrade a hand, then play it and verify displayed chips/mult.
+- Buy a Celestial Pack, confirm it offers distinct text-only Planet choices, pick one, and verify the matching hand level/chips/mult update immediately.
 - Start new run and verify levels reset.
 
 ## Milestones
@@ -156,5 +176,5 @@ Manual tests:
 3. Update `set_hand()` to use current hand state.
 4. Add planet enum and upgrade helper.
 5. Add tests for upgrade math.
-6. Expose through Celestial Pack/shop flow after pack infrastructure exists.
-
+6. Expose through Celestial Pack/shop flow after pack infrastructure exists. Complete for text-only immediate Planet upgrades.
+7. Add consumable inventory and card-style Planet presentation later.
