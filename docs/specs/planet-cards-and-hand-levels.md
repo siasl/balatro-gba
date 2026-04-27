@@ -18,7 +18,7 @@ Relevant files:
 
 Hand values are level-aware through `source/hand_levels.c`, and new runs reset hand levels to level 1. Planet-to-hand mapping, display-name lookup, upgrade helpers, and pure tests are implemented.
 
-Celestial Packs now provide the smallest playable real Planet acquisition path: the shop's visible pack slot can offer a Celestial Pack, the pack-open state shows distinct text-only Planet options, and picking a Planet immediately upgrades its matching hand level. This is not a consumable inventory yet; Planets are acquired and used in the same action.
+Celestial Packs now provide the smallest playable real Planet acquisition path: the shop's separate pack area can offer a Celestial Pack, the pack-open state shows distinct text-only Planet options, and picking a Planet immediately upgrades its matching hand level. This is not a consumable inventory yet; Planets are acquired and used in the same action.
 
 ## Requirements
 

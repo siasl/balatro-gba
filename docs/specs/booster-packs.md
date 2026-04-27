@@ -15,7 +15,7 @@ Relevant files:
 - `source/joker.c`
 - `source/joker_effects.c`
 
-The shop now uses typed `ShopItem` wrappers. While the shop has only two item slots, it shows one joker slot plus one visible Buffoon or Celestial Pack slot. `GAME_STATE_PACK_OPEN` exists and opens packs, returning to the same shop visit without consuming the blind after the pack resolves.
+The shop now uses typed `ShopItem` wrappers. It shows two joker offer slots plus one separate visible Buffoon or Celestial Pack area. `GAME_STATE_PACK_OPEN` exists and opens packs, returning to the same shop visit without consuming the blind after the pack resolves.
 
 Implemented pack families:
 
@@ -166,7 +166,7 @@ This slice intentionally does not add consumable slots, held Planet cards, card-
 
 ## Shop Integration
 
-Status: partially complete. The shop uses `_shop_items_list` and typed `ShopItem` wrappers for `SHOP_ITEM_JOKER` and `SHOP_ITEM_PACK`. Buffoon and Celestial Packs currently reuse a preview joker sprite plus a small text label in the shop slot until real pack art/tooltips exist.
+Status: partially complete. The shop uses `_shop_items_list` and typed `ShopItem` wrappers for `SHOP_ITEM_JOKER` and `SHOP_ITEM_PACK`. Buffoon and Celestial Packs currently render in a separate lower shop area, reusing a preview joker sprite plus a small text label until real pack art/tooltips exist.
 
 ## UI Requirements
 
@@ -205,6 +205,6 @@ Manual tests:
 1. Add pack data structs. Complete.
 2. Add pack-open game state. Complete.
 3. Implement Buffoon Pack generation and option selection. Complete.
-4. Integrate a pack item into the typed shop. Complete for a visible second-slot pack.
+4. Integrate a pack item into the typed shop. Complete for a visible separate pack area.
 5. Add Celestial Pack. Complete for text-only immediate Planet upgrades.
 6. Add Arcana/Standard/Spectral after card modifiers and consumables exist.

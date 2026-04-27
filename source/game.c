@@ -327,6 +327,14 @@ static bool shop_top_row_on_selection_changed(
 );
 static void shop_top_row_on_key_transit(SelectionGrid* selection_grid, Selection* selection);
 static int shop_top_row_get_size(void);
+static void shop_pack_row_on_key_transit(SelectionGrid* selection_grid, Selection* selection);
+static bool shop_pack_row_on_selection_changed(
+    SelectionGrid* selection_grid,
+    int row_idx,
+    const Selection* prev_selection,
+    const Selection* new_selection
+);
+static int shop_pack_row_get_size(void);
 static void jokers_sel_row_on_key_transit(SelectionGrid* selection_grid, Selection* selection);
 static bool jokers_sel_row_on_selection_changed(
     SelectionGrid* selection_grid,
@@ -528,7 +536,8 @@ Button game_playing_buttons[] = {
 SelectionGridRow shop_selection_rows[] = {
     {0, jokers_sel_row_get_size,  jokers_sel_row_on_selection_changed,  jokers_sel_row_on_key_transit,  {.wrap = false, .has_h_exit_idx = false, .h_exit_idx = 0}},
     {1, shop_top_row_get_size,    shop_top_row_on_selection_changed,    shop_top_row_on_key_transit,    {.wrap = false, .has_h_exit_idx = false, .h_exit_idx = 0}},
-    {2, shop_reroll_row_get_size, shop_reroll_row_on_selection_changed, shop_reroll_row_on_key_transit, {.wrap = false, .has_h_exit_idx = true, .h_exit_idx = 1} },
+    {2, shop_pack_row_get_size,   shop_pack_row_on_selection_changed,   shop_pack_row_on_key_transit,   {.wrap = false, .has_h_exit_idx = false, .h_exit_idx = 0}},
+    {3, shop_reroll_row_get_size, shop_reroll_row_on_selection_changed, shop_reroll_row_on_key_transit, {.wrap = false, .has_h_exit_idx = true, .h_exit_idx = 1} },
 };
 
 static const Selection SHOP_INIT_SEL = {-1, 1};
@@ -677,16 +686,17 @@ typedef struct ShopItem
     bool rerollable;
     // For SHOP_ITEM_JOKER: the joker offered for sale.
     // For SHOP_ITEM_PACK: a "preview" joker pulled from the available pool to
-    // act as the on-shelf sprite for the pack. The preview is destroyed and
+    // act as the temporary pack-area sprite. The preview is destroyed and
     // returned to availability when the pack is bought, rerolled, or the shop
-    // is left, then the pack-open state generates fresh option jokers.
+    // is left, then the pack-open state generates fresh options.
     JokerObject* joker_object;
     // Pack metadata; only valid when type == SHOP_ITEM_PACK.
     PackType pack_type;
     PackSize pack_size;
 } ShopItem;
 
-#define MAX_SHOP_ITEMS MAX_SHOP_JOKERS
+#define MAX_SHOP_PACKS 1
+#define MAX_SHOP_ITEMS (MAX_SHOP_JOKERS + MAX_SHOP_PACKS)
 static ShopItem _shop_item_storage[MAX_SHOP_ITEMS];
 static bool _shop_item_slot_used[MAX_SHOP_ITEMS];
 
@@ -796,11 +806,11 @@ static ShopItem* shop_item_new_joker(int joker_id)
 }
 
 // Allocate a pack ShopItem. The pack borrows a "preview" joker sprite from
-// the available pool to display in the shop slot. The preview joker ID is
+// the available pool to display in the pack area. The preview joker ID is
 // marked unavailable while the pack sits in the shop, mirroring how regular
 // shop jokers work, and is returned to availability if the pack is rerolled
 // or the shop is left without buying. When the player buys the pack, the
-// pack-open state destroys this preview and freshly generates option jokers.
+// pack-open state destroys this preview and freshly generates pack options.
 static ShopItem* shop_item_new_pack(PackType pack_type, PackSize pack_size, int preview_joker_id)
 {
     const PackInfo* info = pack_get_info(pack_type, pack_size);
@@ -915,6 +925,60 @@ static void shop_item_destroy(ShopItem** shop_item_ptr)
 
     shop_item_free(shop_item);
     *shop_item_ptr = NULL;
+}
+
+static int shop_item_count_type(ShopItemType type)
+{
+    int count = 0;
+    ListItr itr = list_itr_create(&_shop_items_list);
+    ShopItem* shop_item;
+    while ((shop_item = list_itr_next(&itr)))
+    {
+        if (shop_item != NULL && shop_item->type == type)
+        {
+            count++;
+        }
+    }
+
+    return count;
+}
+
+static int shop_item_list_idx_for_type_idx(ShopItemType type, int type_idx)
+{
+    if (type_idx < 0)
+    {
+        return UNDEFINED;
+    }
+
+    int list_idx = 0;
+    int seen = 0;
+    ListItr itr = list_itr_create(&_shop_items_list);
+    ShopItem* shop_item;
+    while ((shop_item = list_itr_next(&itr)))
+    {
+        if (shop_item != NULL && shop_item->type == type)
+        {
+            if (seen == type_idx)
+            {
+                return list_idx;
+            }
+            seen++;
+        }
+        list_idx++;
+    }
+
+    return UNDEFINED;
+}
+
+static ShopItem* shop_item_get_by_type_idx(ShopItemType type, int type_idx)
+{
+    int list_idx = shop_item_list_idx_for_type_idx(type, type_idx);
+    if (list_idx == UNDEFINED)
+    {
+        return NULL;
+    }
+
+    return (ShopItem*)list_get_at_idx(&_shop_items_list, list_idx);
 }
 
 static inline void played_push(CardObject* card_object)
@@ -4701,17 +4765,6 @@ static void game_shop_create_items(void)
 
     shop_items_clear(false);
 
-    // Booster-pack injection: keep the second slot as a visible pack while
-    // the shop has only two item slots. Later generic shop work can split
-    // packs into their own rows/pools.
-    bool pack_in_slot[MAX_SHOP_JOKERS] = {false};
-    PackType pack_type_in_slot[MAX_SHOP_JOKERS] = {PACK_BUFFOON};
-    if (MAX_SHOP_JOKERS > 1)
-    {
-        pack_in_slot[1] = true;
-        pack_type_in_slot[1] = (random() % 2 == 0) ? PACK_BUFFOON : PACK_CELESTIAL;
-    }
-
     for (int i = 0; i < MAX_SHOP_JOKERS; i++)
     {
         int joker_id = 0;
@@ -4739,15 +4792,7 @@ static void game_shop_create_items(void)
 
         set_shop_joker_avail(joker_id, false);
 
-        ShopItem* shop_item = NULL;
-        if (pack_in_slot[i])
-        {
-            shop_item = shop_item_new_pack(pack_type_in_slot[i], PACK_SIZE_NORMAL, joker_id);
-        }
-        if (shop_item == NULL)
-        {
-            shop_item = shop_item_new_joker(joker_id);
-        }
+        ShopItem* shop_item = shop_item_new_joker(joker_id);
         SpriteObject* sprite_object = shop_item_get_sprite_object(shop_item);
         if (shop_item == NULL || sprite_object == NULL)
         {
@@ -4761,10 +4806,6 @@ static void game_shop_create_items(void)
         sprite_object->ty = int2fx(ITEM_SHOP_Y);
 
         print_price_under_sprite_object(sprite_object, shop_item->price);
-        if (shop_item->type == SHOP_ITEM_PACK)
-        {
-            print_shop_pack_label_under_sprite_object(sprite_object, shop_item->pack_type);
-        }
 
         sprite_position(
             sprite_object_get_sprite(sprite_object),
@@ -4774,6 +4815,39 @@ static void game_shop_create_items(void)
 
         list_push_back(&_shop_items_list, shop_item);
     }
+
+    int preview_joker_id = game_shop_get_rand_available_joker_id();
+    if (preview_joker_id == UNDEFINED)
+    {
+        return;
+    }
+
+    set_shop_joker_avail(preview_joker_id, false);
+    PackType pack_type = (random() % 2 == 0) ? PACK_BUFFOON : PACK_CELESTIAL;
+    ShopItem* pack_item = shop_item_new_pack(pack_type, PACK_SIZE_NORMAL, preview_joker_id);
+    SpriteObject* pack_sprite_object = shop_item_get_sprite_object(pack_item);
+    if (pack_item == NULL || pack_sprite_object == NULL)
+    {
+        set_shop_joker_avail(preview_joker_id, true);
+        shop_item_destroy(&pack_item);
+        return;
+    }
+
+    pack_sprite_object->x = int2fx(156);
+    pack_sprite_object->y = int2fx(160);
+    pack_sprite_object->tx = pack_sprite_object->x;
+    pack_sprite_object->ty = int2fx(96);
+
+    print_price_under_sprite_object(pack_sprite_object, pack_item->price);
+    print_shop_pack_label_under_sprite_object(pack_sprite_object, pack_item->pack_type);
+
+    sprite_position(
+        sprite_object_get_sprite(pack_sprite_object),
+        fx2int(pack_sprite_object->x),
+        fx2int(pack_sprite_object->y)
+    );
+
+    list_push_back(&_shop_items_list, pack_item);
 }
 
 // Intro sequence (menu and shop icon coming into frame)
@@ -4956,7 +5030,7 @@ static void jokers_sel_row_on_key_transit(SelectionGrid* selection_grid, Selecti
 static int shop_top_row_get_size(void)
 {
     // + 1 to account for next round button
-    return list_get_len(&_shop_items_list) + 1;
+    return shop_item_count_type(SHOP_ITEM_JOKER) + 1;
 }
 
 static inline void add_to_held_jokers(JokerObject* joker_object)
@@ -4967,7 +5041,8 @@ static inline void add_to_held_jokers(JokerObject* joker_object)
 
 static inline void game_shop_buy_joker(int shop_joker_idx)
 {
-    ShopItem* shop_item = (ShopItem*)list_get_at_idx(&_shop_items_list, shop_joker_idx);
+    int list_idx = shop_item_list_idx_for_type_idx(SHOP_ITEM_JOKER, shop_joker_idx);
+    ShopItem* shop_item = (ShopItem*)list_get_at_idx(&_shop_items_list, list_idx);
     if (shop_item == NULL || shop_item->type != SHOP_ITEM_JOKER)
     {
         return;
@@ -4982,7 +5057,7 @@ static inline void game_shop_buy_joker(int shop_joker_idx)
     add_to_held_jokers(joker_object);
     shop_item->joker_object = NULL;
     shop_item->sold = true;
-    list_remove_at_idx(&_shop_items_list, shop_joker_idx); // Remove the item from the shop
+    list_remove_at_idx(&_shop_items_list, list_idx); // Remove the item from the shop
     shop_item_destroy(&shop_item);
 }
 
@@ -4992,7 +5067,7 @@ static void shop_top_row_on_key_transit(SelectionGrid* selection_grid, Selection
 
     if (selection->x > NEXT_ROUND_BTN_SEL_X)
     {
-        selected_shop_item = (ShopItem*)list_get_at_idx(&_shop_items_list, selection->x - 1);
+        selected_shop_item = shop_item_get_by_type_idx(SHOP_ITEM_JOKER, selection->x - 1);
     }
 
     if (key_hit(JOKER_INFO_KEY))
@@ -5037,13 +5112,6 @@ static void shop_top_row_on_key_transit(SelectionGrid* selection_grid, Selection
             return;
         }
 
-        if (shop_item->type == SHOP_ITEM_PACK)
-        {
-            clear_joker_info();
-            game_shop_open_pack(shop_item_idx);
-            return;
-        }
-
         JokerObject* joker_object = shop_item->joker_object;
         if (joker_object == NULL || list_get_len(&_owned_jokers_list) >= MAX_JOKERS_HELD_SIZE)
         {
@@ -5066,10 +5134,6 @@ static bool shop_top_row_on_selection_changed(
     const Selection* new_selection
 )
 {
-    // Guard if we move down while on jokers
-    if (new_selection->y > row_idx && prev_selection->x > 0)
-        return false;
-
     // The selection grid system only guarantees that the new selection is within bounds
     // but not the previous one...
     // This allows using INIT_SEL = {-1, 1} and move to set the initial selection in a hacky way...
@@ -5088,7 +5152,7 @@ static bool shop_top_row_on_selection_changed(
         else
         {
             int idx = prev_selection->x - 1; // -1 to account for next round button
-            ShopItem* shop_item = (ShopItem*)list_get_at_idx(&_shop_items_list, idx);
+            ShopItem* shop_item = shop_item_get_by_type_idx(SHOP_ITEM_JOKER, idx);
             SpriteObject* sprite_object = shop_item_get_sprite_object(shop_item);
             if (sprite_object != NULL)
             {
@@ -5107,7 +5171,7 @@ static bool shop_top_row_on_selection_changed(
         else
         {
             int idx = new_selection->x - 1; // -1 to account for next round button
-            ShopItem* shop_item = (ShopItem*)list_get_at_idx(&_shop_items_list, idx);
+            ShopItem* shop_item = shop_item_get_by_type_idx(SHOP_ITEM_JOKER, idx);
             SpriteObject* sprite_object = shop_item_get_sprite_object(shop_item);
             if (sprite_object != NULL)
             {
@@ -5117,6 +5181,79 @@ static bool shop_top_row_on_selection_changed(
             {
                 shop_item_show_info(shop_item);
             }
+        }
+    }
+    else if (key_is_down(JOKER_INFO_KEY))
+    {
+        clear_joker_info();
+    }
+
+    return true;
+}
+
+static int shop_pack_row_get_size(void)
+{
+    return shop_item_count_type(SHOP_ITEM_PACK);
+}
+
+static void shop_pack_row_on_key_transit(SelectionGrid* selection_grid, Selection* selection)
+{
+    ShopItem* selected_shop_item = shop_item_get_by_type_idx(SHOP_ITEM_PACK, selection->x);
+
+    if (key_hit(JOKER_INFO_KEY))
+    {
+        shop_item_show_info(selected_shop_item);
+    }
+    else if (key_released(JOKER_INFO_KEY))
+    {
+        clear_joker_info();
+    }
+
+    if (!key_hit(SELECT_CARD) || selected_shop_item == NULL || money < selected_shop_item->price)
+    {
+        return;
+    }
+
+    int pack_item_idx = shop_item_list_idx_for_type_idx(SHOP_ITEM_PACK, selection->x);
+    if (pack_item_idx == UNDEFINED)
+    {
+        return;
+    }
+
+    clear_joker_info();
+    game_shop_open_pack(pack_item_idx);
+}
+
+static bool shop_pack_row_on_selection_changed(
+    SelectionGrid* selection_grid,
+    int row_idx,
+    const Selection* prev_selection,
+    const Selection* new_selection
+)
+{
+    if (prev_selection->y == row_idx && prev_selection->x >= 0 &&
+        prev_selection->x < shop_pack_row_get_size())
+    {
+        ShopItem* shop_item = shop_item_get_by_type_idx(SHOP_ITEM_PACK, prev_selection->x);
+        SpriteObject* sprite_object = shop_item_get_sprite_object(shop_item);
+        if (sprite_object != NULL)
+        {
+            sprite_object_set_focus(sprite_object, false);
+        }
+    }
+
+    if (new_selection->y == row_idx)
+    {
+        ShopItem* shop_item = shop_item_get_by_type_idx(SHOP_ITEM_PACK, new_selection->x);
+        SpriteObject* sprite_object = shop_item_get_sprite_object(shop_item);
+        if (sprite_object != NULL)
+        {
+            sprite_object_set_focus(sprite_object, true);
+        }
+
+        if (key_is_down(JOKER_INFO_KEY))
+        {
+            shop_item_show_info(shop_item);
         }
     }
     else if (key_is_down(JOKER_INFO_KEY))
@@ -5144,10 +5281,10 @@ static bool shop_reroll_row_on_selection_changed(
         // Remove highlight
         memcpy16(&pal_bg_mem[REROLL_BTN_SELECTED_BORDER_PID], &pal_bg_mem[REROLL_BTN_PID], 1);
 
-        if (new_selection->x != NEXT_ROUND_BTN_SEL_X)
+        if (new_selection->y == 1 && new_selection->x != NEXT_ROUND_BTN_SEL_X)
         {
             int idx = new_selection->x - 1;
-            ShopItem* shop_item = (ShopItem*)list_get_at_idx(&_shop_items_list, idx);
+            ShopItem* shop_item = shop_item_get_by_type_idx(SHOP_ITEM_JOKER, idx);
             SpriteObject* sprite_object = shop_item_get_sprite_object(shop_item);
             if (sprite_object != NULL)
             {
@@ -5579,7 +5716,7 @@ static void game_pack_open_on_init(GameVariables* vars)
     else
     {
         // Generate option_count distinct jokers. The preview joker that lived in
-        // the bought shop slot has already been freed before transitioning here,
+        // the bought pack area has already been freed before transitioning here,
         // so its ID is back in the availability bitset and may be drawn again.
         int picked_ids[PACK_OPEN_MAX_OPTIONS] = {0};
         int picked = pack_pick_distinct_joker_ids(
@@ -5726,7 +5863,7 @@ static void game_pack_open_on_exit(GameVariables* vars)
 }
 
 // Trigger a transition from the shop to the pack-open state for the given
-// shop slot. The pack's preview joker is destroyed here (returning its ID
+// pack area. The pack's preview joker is destroyed here (returning its ID
 // to availability) so the pack-open state can freely roll fresh jokers.
 static void game_shop_open_pack(int shop_pack_idx)
 {

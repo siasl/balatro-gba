@@ -15,7 +15,7 @@ The project is best described as a playable minimal Balatro-style run loop rathe
 | Poker hand detection | Implemented | High Card through Flush Five are represented; hand values are now level-aware and reset per run. |
 | Scoring pipeline | Implemented | Base/current hand chips/mult, individual scoring-card chips, joker scoring phases, score accumulation animation, win/lose check. |
 | Blinds | Partially implemented | Small, Big, Boss, and Showdown blind tokens/rewards/requirements exist. Wall/Vessel score requirements, Water/Needle round limits, suit-debuff scoring for Club/Goad/Head/Window, and Eye/Mouth/Psychic hand-restriction validation are wired. |
-| Shop | Partially implemented | Shop generation/storage now uses a typed shop-item wrapper. The current two-slot shop shows one joker slot plus one visible Buffoon/Celestial Pack slot; vouchers, consumable inventory, and other item families are pending. |
+| Shop | Partially implemented | Shop generation/storage now uses a typed shop-item wrapper. The shop shows two joker offer slots plus a separate visible Buffoon/Celestial Pack area; vouchers, consumable inventory, and other item families are pending. |
 | Economy | Partially implemented | Money, blind rewards, remaining-hand rewards, interest, joker prices, sell values, and reroll costs are implemented. No debt/credit-card behavior or voucher/economy modifiers. |
 | Jokers | Partially implemented | 53 joker registry entries exist, with many working effects. Most Balatro jokers are absent. |
 | Joker editions | Not implemented | Edition constants and price deltas exist, but new jokers are always base edition and edition effects are not applied. |
@@ -63,7 +63,7 @@ The project is best described as a playable minimal Balatro-style run loop rathe
   - Blind reward, remaining hand reward, interest reward, and held Gold Card payout.
   - Resetting hands, discards, and score for the next blind.
 - Shop supports:
-  - Two typed shop item slots, currently populated with one joker slot and one Buffoon or Celestial Pack slot.
+  - Two joker offer slots plus one separate Buffoon or Celestial Pack area.
   - Random joker selection from currently available jokers.
   - Rarity-weighted joker rolling.
   - Buying jokers if there is room and enough money.
@@ -425,8 +425,8 @@ Blind system gaps:
 
 Shop gaps:
 
-- Shop inventory is fixed to at most two item slots.
-- Shop can generate jokers, Buffoon Packs, and Celestial Packs; the second slot is currently forced to be a visible pack while the shop has only two item slots. Vouchers, tarot, spectral, and playing-card items are pending.
+- Shop inventory is fixed to two joker offer slots plus one pack area.
+- Shop can generate jokers, Buffoon Packs, and Celestial Packs; vouchers, tarot, spectral, and playing-card items are pending.
 - Non-joker/non-pack item generation/pools are not implemented yet.
 - No full item descriptions or inspection UI beyond current joker and minimal pack summaries.
 
@@ -446,7 +446,7 @@ Menu/meta gaps:
 - `PEEK_DECK` and `PAUSE_GAME` are declared as controls but explicitly marked not implemented.
 - `GameVariables` is currently an empty WIP refactor target, so many game systems still depend on file-static globals.
 - Joker editions are represented by constants and a price lookup, but `joker_new()` always creates base-edition jokers.
-- `MAX_SHOP_JOKERS` is fixed at 2 and explicitly marked as needing future dynamic item support.
+- `MAX_SHOP_JOKERS` is fixed at 2 and the pack area is a separate single item; both are explicitly marked as needing future dynamic item support.
 - Interest constants are fixed and explicitly marked as needing future support for interest-related jokers/vouchers.
 - Some declared joker events are not dispatched in current gameplay flow, limiting future joker behavior until those hooks are connected.
 - Non-card joker events are null-card safe, but many events still dispatch immediately without a dedicated animation substate.
