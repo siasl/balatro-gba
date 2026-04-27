@@ -25,3 +25,4 @@ run_test card
 run_test pool
 run_test list
 run_test util
+run_test pack

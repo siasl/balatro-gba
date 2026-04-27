@@ -17,6 +17,7 @@
 #include "hand_levels.h"
 #include "joker.h"
 #include "list.h"
+#include "pack.h"
 #include "selection_grid.h"
 #include "soundbank.h"
 #include "splash_screen.h"
@@ -221,6 +222,10 @@ static void game_round_end_on_update(GameVariables* vars);
 static void game_round_end_on_exit(GameVariables* vars);
 static void game_shop_on_update(GameVariables* vars);
 static void game_shop_on_exit(GameVariables* vars);
+static void game_pack_open_on_init(GameVariables* vars);
+static void game_pack_open_on_update(GameVariables* vars);
+static void game_pack_open_on_exit(GameVariables* vars);
+static void game_shop_open_pack(int shop_pack_idx);
 static void game_blind_select_on_init(GameVariables* vars);
 static void game_blind_select_on_update(GameVariables* vars);
 static void game_blind_select_on_exit(GameVariables* vars);
@@ -659,6 +664,7 @@ typedef enum ShopItemType
 {
     SHOP_ITEM_NONE,
     SHOP_ITEM_JOKER,
+    SHOP_ITEM_PACK,
 } ShopItemType;
 
 typedef struct ShopItem
@@ -667,7 +673,15 @@ typedef struct ShopItem
     u8 price;
     bool sold;
     bool rerollable;
+    // For SHOP_ITEM_JOKER: the joker offered for sale.
+    // For SHOP_ITEM_PACK: a "preview" joker pulled from the available pool to
+    // act as the on-shelf sprite for the pack. The preview is destroyed and
+    // returned to availability when the pack is bought, rerolled, or the shop
+    // is left, then the pack-open state generates fresh option jokers.
     JokerObject* joker_object;
+    // Pack metadata; only valid when type == SHOP_ITEM_PACK.
+    PackType pack_type;
+    PackSize pack_size;
 } ShopItem;
 
 #define MAX_SHOP_ITEMS MAX_SHOP_JOKERS
@@ -779,6 +793,42 @@ static ShopItem* shop_item_new_joker(int joker_id)
     return shop_item;
 }
 
+// Allocate a pack ShopItem. The pack borrows a "preview" joker sprite from
+// the available pool to display in the shop slot. The preview joker ID is
+// marked unavailable while the pack sits in the shop, mirroring how regular
+// shop jokers work, and is returned to availability if the pack is rerolled
+// or the shop is left without buying. When the player buys the pack, the
+// pack-open state destroys this preview and freshly generates option jokers.
+static ShopItem* shop_item_new_pack(PackType pack_type, PackSize pack_size, int preview_joker_id)
+{
+    const PackInfo* info = pack_get_info(pack_type, pack_size);
+    if (info == NULL || preview_joker_id == UNDEFINED)
+    {
+        return NULL;
+    }
+
+    ShopItem* shop_item = shop_item_alloc();
+    if (shop_item == NULL)
+    {
+        return NULL;
+    }
+
+    shop_item->type = SHOP_ITEM_PACK;
+    shop_item->sold = false;
+    shop_item->rerollable = true;
+    shop_item->joker_object = joker_object_new(joker_new(preview_joker_id));
+    if (shop_item->joker_object == NULL)
+    {
+        shop_item_free(shop_item);
+        return NULL;
+    }
+
+    shop_item->price = info->price;
+    shop_item->pack_type = pack_type;
+    shop_item->pack_size = pack_size;
+    return shop_item;
+}
+
 static SpriteObject* shop_item_get_sprite_object(ShopItem* shop_item)
 {
     if (shop_item == NULL)
@@ -789,6 +839,7 @@ static SpriteObject* shop_item_get_sprite_object(ShopItem* shop_item)
     switch (shop_item->type)
     {
         case SHOP_ITEM_JOKER:
+        case SHOP_ITEM_PACK:
             return shop_item->joker_object ? shop_item->joker_object->sprite_object : NULL;
         default:
             return NULL;
@@ -809,6 +860,7 @@ static void shop_item_show_info(ShopItem* shop_item)
             show_joker_info(shop_item->joker_object);
             return;
         default:
+            // TODO: Add pack info/tooltip UI.
             clear_joker_info();
             return;
     }
@@ -824,6 +876,10 @@ static void shop_item_return_to_pool(ShopItem* shop_item)
     switch (shop_item->type)
     {
         case SHOP_ITEM_JOKER:
+        case SHOP_ITEM_PACK:
+            // The pack's preview joker borrowed availability when it was
+            // placed; return it on reroll/shop-leave just like a regular
+            // shop joker.
             if (shop_item->joker_object != NULL)
             {
                 set_shop_joker_avail(shop_item->joker_object->joker->id, true);
@@ -846,6 +902,7 @@ static void shop_item_destroy(ShopItem** shop_item_ptr)
     switch (shop_item->type)
     {
         case SHOP_ITEM_JOKER:
+        case SHOP_ITEM_PACK:
             joker_object_destroy(&shop_item->joker_object);
             break;
         default:
@@ -4595,6 +4652,17 @@ static void game_shop_create_items(void)
 
     shop_items_clear(false);
 
+    // Booster-pack injection: with ~30% probability, replace the second shop
+    // slot with a Buffoon Pack. Simple stochastic approach for the first
+    // pass; the proper solution will route through the generic-shop-items
+    // refactor.
+    const int PACK_SLOT_CHANCE_PERCENT = 30;
+    bool pack_in_slot[MAX_SHOP_JOKERS] = {false};
+    if (MAX_SHOP_JOKERS > 1 && (random() % 100) < PACK_SLOT_CHANCE_PERCENT)
+    {
+        pack_in_slot[1] = true;
+    }
+
     for (int i = 0; i < MAX_SHOP_JOKERS; i++)
     {
         int joker_id = 0;
@@ -4622,7 +4690,15 @@ static void game_shop_create_items(void)
 
         set_shop_joker_avail(joker_id, false);
 
-        ShopItem* shop_item = shop_item_new_joker(joker_id);
+        ShopItem* shop_item = NULL;
+        if (pack_in_slot[i])
+        {
+            shop_item = shop_item_new_pack(PACK_BUFFOON, PACK_SIZE_NORMAL, joker_id);
+        }
+        if (shop_item == NULL)
+        {
+            shop_item = shop_item_new_joker(joker_id);
+        }
         SpriteObject* sprite_object = shop_item_get_sprite_object(shop_item);
         if (shop_item == NULL || sprite_object == NULL)
         {
@@ -4901,17 +4977,28 @@ static void shop_top_row_on_key_transit(SelectionGrid* selection_grid, Selection
     }
     else
     {
-        int shop_joker_idx = selection->x - 1; // - 1 to account for next round button
+        int shop_item_idx = selection->x - 1; // - 1 to account for next round button
         ShopItem* shop_item = selected_shop_item;
-        JokerObject* joker_object = shop_item ? shop_item->joker_object : NULL;
-        if (joker_object == NULL || list_get_len(&_owned_jokers_list) >= MAX_JOKERS_HELD_SIZE ||
-            money < shop_item->price)
+        if (shop_item == NULL || money < shop_item->price)
+        {
+            return;
+        }
+
+        if (shop_item->type == SHOP_ITEM_PACK)
+        {
+            clear_joker_info();
+            game_shop_open_pack(shop_item_idx);
+            return;
+        }
+
+        JokerObject* joker_object = shop_item->joker_object;
+        if (joker_object == NULL || list_get_len(&_owned_jokers_list) >= MAX_JOKERS_HELD_SIZE)
         {
             return;
         }
 
         clear_joker_info();
-        game_shop_buy_joker(shop_joker_idx);
+        game_shop_buy_joker(shop_item_idx);
 
         // In Balatro the selection actually stays on the purchased joker it's easier to just move
         // it left
@@ -5044,7 +5131,8 @@ static inline void game_shop_reroll(int* reroll_cost)
             sprite_object->y = sprite_object->ty;
 
             // Give the joker a little wiggle animation
-            if (shop_item->type == SHOP_ITEM_JOKER && shop_item->joker_object != NULL)
+            if ((shop_item->type == SHOP_ITEM_JOKER || shop_item->type == SHOP_ITEM_PACK) &&
+                shop_item->joker_object != NULL)
             {
                 joker_object_shake(shop_item->joker_object, UNDEFINED);
             }
@@ -5177,8 +5265,8 @@ static void game_shop_on_update(GameVariables* vars)
         ShopItem* shop_item;
         while ((shop_item = list_itr_next(&itr)))
         {
-            if (shop_item != NULL && shop_item->type == SHOP_ITEM_JOKER &&
-                shop_item->joker_object != NULL)
+            if (shop_item != NULL && shop_item->joker_object != NULL &&
+                (shop_item->type == SHOP_ITEM_JOKER || shop_item->type == SHOP_ITEM_PACK))
             {
                 joker_object_update(shop_item->joker_object);
             }
@@ -5192,6 +5280,10 @@ static void game_shop_on_update(GameVariables* vars)
 
     if (state_info[game_state].substate == GAME_SHOP_MAX)
     {
+        // Real "leave shop" path: only here do we consume the blind. The
+        // previous behavior put this in shop's on_exit, which broke when the
+        // shop transitioned to GAME_STATE_PACK_OPEN and back.
+        increment_blind(BLIND_STATE_DEFEATED);
         game_change_state(GAME_STATE_BLIND_SELECT);
         return;
     }
@@ -5201,11 +5293,352 @@ static void game_shop_on_update(GameVariables* vars)
     shop_state_actions[substate]();
 }
 
+// Set when the shop is transitioning to GAME_STATE_PACK_OPEN, so that
+// game_shop_on_exit knows not to tear down the shop items list.
+static bool _shop_paused_for_pack = false;
+// Saved shop substate/timer so the shop can resume mid-flow when the pack
+// finishes.
+static int _shop_paused_substate = 0;
+static int _shop_paused_timer = 0;
+static int _shop_removed_pack_item_idx = 0;
+
 static void game_shop_on_exit(GameVariables* vars)
 {
-    shop_items_clear(true);
+    if (_shop_paused_for_pack)
+    {
+        // Pack-open will return us to the shop; keep shop items alive and do
+        // not advance the blind. The blind is consumed only when we leave the
+        // shop for real (see game_shop_on_update -> GAME_SHOP_MAX path).
+        return;
+    }
 
-    increment_blind(BLIND_STATE_DEFEATED); // TODO: Move to game_round_end()?
+    shop_items_clear(true);
+}
+
+static void game_shop_reseed_selection_after_pack_return(void)
+{
+    Selection prev_selection = shop_selection_grid.selection;
+    Selection new_selection = {NEXT_ROUND_BTN_SEL_X, 1};
+    int top_row_size = shop_top_row_get_size();
+
+    if (top_row_size > 0)
+    {
+        // Shop item idx N was displayed at top-row x=N+1. Once it is gone,
+        // the nearest stable target to its left is x=N, clamped to the row.
+        int target_x = _shop_removed_pack_item_idx;
+        if (target_x < NEXT_ROUND_BTN_SEL_X)
+        {
+            target_x = NEXT_ROUND_BTN_SEL_X;
+        }
+        if (target_x >= top_row_size)
+        {
+            target_x = top_row_size - 1;
+        }
+        new_selection.x = target_x;
+    }
+
+    if (shop_top_row_on_selection_changed(&shop_selection_grid, 1, &prev_selection, &new_selection))
+    {
+        shop_selection_grid.selection = new_selection;
+    }
+}
+
+// ----------------------------------------------------------------------------
+// Pack-open state (Buffoon pack only for now)
+// ----------------------------------------------------------------------------
+
+#define PACK_OPEN_MAX_OPTIONS 8
+
+enum GamePackOpenStates
+{
+    PACK_OPEN_INTRO,
+    PACK_OPEN_PICKING,
+    PACK_OPEN_EXIT,
+    PACK_OPEN_MAX
+};
+
+static PackInfo _current_pack;
+static PackOption _pack_options[PACK_OPEN_MAX_OPTIONS];
+static int _pack_options_count = 0;
+static int _pack_picks_remaining = 0;
+static int _pack_selection_idx = 0;
+
+// Random source used by the pure pick helper, wired to the game's random()
+// in non-test builds.
+static int s_pack_random(void)
+{
+    int r = (int)random();
+    return r < 0 ? -r : r;
+}
+
+// Hide all currently-shop-resident sprites so they do not bleed into the
+// pack-open view, and unhide them on exit. This is intentionally minimal
+// (no animations) to keep first-pass scope small.
+static void s_pack_set_shop_sprites_hidden(bool hidden)
+{
+    ListItr itr = list_itr_create(&_shop_items_list);
+    ShopItem* shop_item;
+    while ((shop_item = list_itr_next(&itr)))
+    {
+        if (shop_item == NULL || shop_item->joker_object == NULL)
+            continue;
+        Sprite* sprite = sprite_object_get_sprite(shop_item->joker_object->sprite_object);
+        if (sprite == NULL)
+            continue;
+        if (hidden)
+        {
+            obj_hide(sprite->obj);
+        }
+        else
+        {
+            obj_unhide(sprite->obj, 0);
+        }
+    }
+}
+
+static void s_pack_clear_options(void)
+{
+    for (int i = 0; i < _pack_options_count; i++)
+    {
+        PackOption* opt = &_pack_options[i];
+        if (opt->type == PACK_OPTION_JOKER && opt->joker != NULL)
+        {
+            // Returning the joker ID to availability so the bitset reflects
+            // ownership. Caller decides whether the option was picked or
+            // skipped before invoking this.
+            set_shop_joker_avail(opt->joker->joker->id, true);
+            joker_object_destroy(&opt->joker);
+        }
+        opt->type = PACK_OPTION_NONE;
+        opt->joker = NULL;
+    }
+    _pack_options_count = 0;
+}
+
+// Position option sprites in a horizontal row centered around mid-screen.
+static void s_pack_layout_option_sprites(void)
+{
+    const int row_y = 80;
+    const int spacing = CARD_SPRITE_SIZE + 4;
+    int total_width = _pack_options_count * spacing;
+    int start_x = (SCREEN_WIDTH - total_width) / 2;
+
+    for (int i = 0; i < _pack_options_count; i++)
+    {
+        PackOption* opt = &_pack_options[i];
+        if (opt->type != PACK_OPTION_JOKER || opt->joker == NULL)
+            continue;
+        SpriteObject* so = opt->joker->sprite_object;
+        so->x = int2fx(start_x + i * spacing);
+        so->y = int2fx(row_y);
+        so->tx = so->x;
+        so->ty = so->y;
+        sprite_position(sprite_object_get_sprite(so), fx2int(so->x), fx2int(so->y));
+        sprite_object_set_focus(so, false);
+    }
+}
+
+static void s_pack_update_focus(void)
+{
+    for (int i = 0; i < _pack_options_count; i++)
+    {
+        PackOption* opt = &_pack_options[i];
+        if (opt->type != PACK_OPTION_JOKER || opt->joker == NULL)
+            continue;
+        sprite_object_set_focus(opt->joker->sprite_object, i == _pack_selection_idx);
+    }
+}
+
+static void game_pack_open_on_init(GameVariables* vars)
+{
+    // Hide the shop's existing item sprites while the pack is open.
+    s_pack_set_shop_sprites_hidden(true);
+
+    _pack_options_count = 0;
+    _pack_selection_idx = 0;
+    _pack_picks_remaining = _current_pack.picks_allowed;
+
+    // Generate option_count distinct jokers. The preview joker that lived in
+    // the bought shop slot has already been freed before transitioning here,
+    // so its ID is back in the availability bitset and may be drawn again.
+    int picked_ids[PACK_OPEN_MAX_OPTIONS] = {0};
+    int n = _current_pack.options_count;
+    if (n > PACK_OPEN_MAX_OPTIONS)
+        n = PACK_OPEN_MAX_OPTIONS;
+
+    int picked = pack_pick_distinct_joker_ids(
+        &_avail_jokers_bitset,
+        (int)get_joker_registry_size(),
+        n,
+        picked_ids,
+        s_pack_random
+    );
+
+    for (int i = 0; i < picked; i++)
+    {
+        int joker_id = picked_ids[i];
+        // Mark unavailable while owned by the pack, mirroring shop behavior.
+        set_shop_joker_avail(joker_id, false);
+        PackOption* opt = &_pack_options[_pack_options_count++];
+        opt->type = PACK_OPTION_JOKER;
+        opt->joker = joker_object_new(joker_new(joker_id));
+    }
+
+    s_pack_layout_option_sprites();
+    s_pack_update_focus();
+
+    state_info[GAME_STATE_PACK_OPEN].substate = PACK_OPEN_PICKING;
+}
+
+static void game_pack_open_on_update(GameVariables* vars)
+{
+    int substate = state_info[GAME_STATE_PACK_OPEN].substate;
+
+    // Animate option jokers regardless of substate.
+    for (int i = 0; i < _pack_options_count; i++)
+    {
+        PackOption* opt = &_pack_options[i];
+        if (opt->type == PACK_OPTION_JOKER && opt->joker != NULL)
+        {
+            joker_object_update(opt->joker);
+        }
+    }
+
+    if (substate == PACK_OPEN_PICKING)
+    {
+        if (_pack_options_count == 0)
+        {
+            // Nothing to pick (no jokers were available); just exit.
+            state_info[GAME_STATE_PACK_OPEN].substate = PACK_OPEN_EXIT;
+            return;
+        }
+
+        if (key_hit(KEY_LEFT) && _pack_selection_idx > 0)
+        {
+            _pack_selection_idx--;
+            s_pack_update_focus();
+            play_sfx(SFX_BUTTON, MM_BASE_PITCH_RATE, BUTTON_SFX_VOLUME);
+        }
+        else if (key_hit(KEY_RIGHT) && _pack_selection_idx < _pack_options_count - 1)
+        {
+            _pack_selection_idx++;
+            s_pack_update_focus();
+            play_sfx(SFX_BUTTON, MM_BASE_PITCH_RATE, BUTTON_SFX_VOLUME);
+        }
+        else if (key_hit(SELECT_CARD))
+        {
+            // Pick highlighted option.
+            PackOption* opt = &_pack_options[_pack_selection_idx];
+            if (opt->type == PACK_OPTION_JOKER && opt->joker != NULL)
+            {
+                if (list_get_len(&_owned_jokers_list) < MAX_JOKERS_HELD_SIZE)
+                {
+                    JokerObject* picked_joker = opt->joker;
+                    // Transfer ownership: the joker stays unavailable
+                    // (mirrors game_shop_buy_joker minus the price).
+                    erase_price_under_sprite_object(picked_joker->sprite_object);
+                    add_to_held_jokers(picked_joker);
+                    opt->joker = NULL;
+                    opt->type = PACK_OPTION_NONE;
+                    if (_pack_picks_remaining > 0)
+                        _pack_picks_remaining--;
+                }
+                else
+                {
+                    // TODO: Show "no room" feedback. For now treat as a
+                    // forced-skip path and exit.
+                    _pack_picks_remaining = 0;
+                }
+            }
+
+            if (_pack_picks_remaining == 0)
+            {
+                state_info[GAME_STATE_PACK_OPEN].substate = PACK_OPEN_EXIT;
+            }
+            else if (_pack_selection_idx >= _pack_options_count)
+            {
+                _pack_selection_idx = _pack_options_count - 1;
+                s_pack_update_focus();
+            }
+            else
+            {
+                s_pack_update_focus();
+            }
+        }
+        else if (key_hit(DESELECT_CARDS) || key_hit(KEY_SELECT))
+        {
+            // Skip the rest of the pack.
+            state_info[GAME_STATE_PACK_OPEN].substate = PACK_OPEN_EXIT;
+        }
+    }
+    else if (substate == PACK_OPEN_EXIT)
+    {
+        state_info[GAME_STATE_PACK_OPEN].substate = PACK_OPEN_MAX;
+    }
+
+    if (state_info[GAME_STATE_PACK_OPEN].substate == PACK_OPEN_MAX)
+    {
+        // Return to shop. Restore shop substate so the shop resumes input
+        // handling instead of replaying its intro.
+        _shop_paused_for_pack = false;
+        game_change_state(GAME_STATE_SHOP);
+        state_info[GAME_STATE_SHOP].substate = _shop_paused_substate;
+        timer = _shop_paused_timer;
+        game_shop_reseed_selection_after_pack_return();
+    }
+}
+
+static void game_pack_open_on_exit(GameVariables* vars)
+{
+    // Destroy any remaining option jokers and return their IDs to the
+    // availability bitset. The picked option (if any) was already detached
+    // from _pack_options during PACK_OPEN_PICKING.
+    s_pack_clear_options();
+
+    // Make shop sprites visible again for the return trip.
+    s_pack_set_shop_sprites_hidden(false);
+}
+
+// Trigger a transition from the shop to the pack-open state for the given
+// shop slot. The pack's preview joker is destroyed here (returning its ID
+// to availability) so the pack-open state can freely roll fresh jokers.
+static void game_shop_open_pack(int shop_pack_idx)
+{
+    ShopItem* shop_item = (ShopItem*)list_get_at_idx(&_shop_items_list, shop_pack_idx);
+    if (shop_item == NULL || shop_item->type != SHOP_ITEM_PACK)
+    {
+        return;
+    }
+
+    money -= shop_item->price;
+    display_money();
+
+    _current_pack.type = shop_item->pack_type;
+    _current_pack.size = shop_item->pack_size;
+    const PackInfo* info = pack_get_info(shop_item->pack_type, shop_item->pack_size);
+    if (info != NULL)
+    {
+        _current_pack = *info;
+    }
+
+    // Destroy preview joker and return its ID to availability before opening
+    // the pack so it can be drawn fresh.
+    if (shop_item->joker_object != NULL)
+    {
+        set_shop_joker_avail(shop_item->joker_object->joker->id, true);
+    }
+    erase_price_under_sprite_object(shop_item_get_sprite_object(shop_item));
+    shop_item->sold = true;
+    list_remove_at_idx(&_shop_items_list, shop_pack_idx);
+    shop_item_destroy(&shop_item);
+
+    // Save shop substate/timer so we resume cleanly on return.
+    _shop_paused_substate = state_info[GAME_STATE_SHOP].substate;
+    _shop_paused_timer = timer;
+    _shop_removed_pack_item_idx = shop_pack_idx;
+    _shop_paused_for_pack = true;
+
+    game_change_state(GAME_STATE_PACK_OPEN);
 }
 
 static void game_blind_select_on_init(GameVariables* vars)

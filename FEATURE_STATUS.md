@@ -21,7 +21,7 @@ The project is best described as a playable minimal Balatro-style run loop rathe
 | Joker editions | Not implemented | Edition constants and price deltas exist, but new jokers are always base edition and edition effects are not applied. |
 | Playing card modifiers | Partially implemented | Cards store enhancement, edition, and seal fields. Bonus, Mult, Steel, Gold, and Wild have helper/scoring support, but acquisition/UI is still mostly debug-only and editions/seals are not implemented. |
 | Consumables | Foundation only | Planet-to-hand mapping and hand-level upgrade helpers exist, and a debug in-round upgrade path is available. There is still no real consumable inventory or planet-card acquisition UI. |
-| Packs | Not implemented | No booster pack UI or contents. |
+| Packs | Partially implemented | Buffoon Pack only. Pack data model, `GAME_STATE_PACK_OPEN` state, and shop-slot integration are wired. Celestial/Arcana/Spectral/Standard packs and pack tooltip UI are not implemented. |
 | Deck/back selection | Not implemented | Run always uses a basic 52-card deck with Red Deck-style hand/discard counts. |
 | Antes | Implemented through Ante 8 | Ante target is `MAX_ANTE` 8. Endless mode is intentionally not implemented. |
 | Audio | Implemented | Main theme and several sound effects for card actions, buttons, scoring, chips, mult, xmult, and pop transitions. Some specific money/reward sounds are TODO. |
