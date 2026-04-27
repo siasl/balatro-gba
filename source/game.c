@@ -342,6 +342,7 @@ static void erase_price_under_sprite_object(SpriteObject* sprite_object);
 static void print_price_under_sprite_object(SpriteObject* sprite_object, int price);
 static void clear_joker_info(void);
 static void show_joker_info(JokerObject* joker_object);
+static void show_pack_info(PackType pack_type, PackSize pack_size);
 static void game_round_end_extend_black_panel_down(int black_panel_bottom);
 static void shop_items_clear(bool return_to_pool);
 
@@ -860,8 +861,10 @@ static void shop_item_show_info(ShopItem* shop_item)
         case SHOP_ITEM_JOKER:
             show_joker_info(shop_item->joker_object);
             return;
+        case SHOP_ITEM_PACK:
+            show_pack_info(shop_item->pack_type, shop_item->pack_size);
+            return;
         default:
-            // TODO: Add pack info/tooltip UI.
             clear_joker_info();
             return;
     }
@@ -4500,12 +4503,29 @@ static void print_price_under_sprite_object(SpriteObject* sprite_object, int pri
     tte_printf("#{P:%d,%d; cx:0x%X000}$%d", price_rect.left, price_rect.top, TTE_YELLOW_PB, price);
 }
 
+static void print_shop_pack_label_under_sprite_object(SpriteObject* sprite_object, PackType pack_type)
+{
+    Rect label_rect = get_text_rect_under_sprite_object(sprite_object);
+    label_rect.top += TTE_CHAR_SIZE;
+
+    const char* label = (pack_type == PACK_CELESTIAL) ? "PLANET" : "BUFF";
+    update_text_rect_to_center_str(&label_rect, label, SCREEN_LEFT);
+
+    tte_printf(
+        "#{P:%d,%d; cx:0x%X000}%s",
+        label_rect.left,
+        label_rect.top,
+        TTE_WHITE_PB,
+        label
+    );
+}
+
 static void erase_price_under_sprite_object(SpriteObject* sprite_object)
 {
     Rect price_rect = get_text_rect_under_sprite_object(sprite_object);
 
     // Add SPRITE_FOCUS_RAISE_PX to cover the focused case
-    price_rect.bottom = price_rect.bottom + SPRITE_FOCUS_RAISE_PX;
+    price_rect.bottom = price_rect.bottom + TTE_CHAR_SIZE + SPRITE_FOCUS_RAISE_PX;
 
     tte_erase_rect_wrapper(price_rect);
 }
@@ -4589,6 +4609,34 @@ static void show_joker_info(JokerObject* joker_object)
     joker_info_visible = true;
 }
 
+static void show_pack_info(PackType pack_type, PackSize pack_size)
+{
+    const PackInfo* info = pack_get_info(pack_type, pack_size);
+    if (info == NULL)
+    {
+        clear_joker_info();
+        return;
+    }
+
+    const char* line_1 =
+        (pack_type == PACK_CELESTIAL) ? "Choose Planet" : "Choose Joker";
+    const char* line_2 =
+        (pack_type == PACK_CELESTIAL) ? "Levels a hand" : "Adds to jokers";
+
+    draw_joker_info_background();
+    tte_erase_rect_wrapper(JOKER_INFO_TEXT_RECT);
+    tte_printf(
+        "#{P:0,128; cx:0x%X000}%s\n%s %d/%d\n%s",
+        TTE_BLACK_PB,
+        pack_get_display_name(pack_type, pack_size),
+        line_1,
+        info->picks_allowed,
+        info->options_count,
+        line_2
+    );
+    joker_info_visible = true;
+}
+
 static void shop_items_clear(bool return_to_pool)
 {
     ListItr itr = list_itr_create(&_shop_items_list);
@@ -4653,14 +4701,12 @@ static void game_shop_create_items(void)
 
     shop_items_clear(false);
 
-    // Booster-pack injection: with ~30% probability, replace the second shop
-    // slot with a pack. Simple stochastic approach for the first
-    // pass; the proper solution will route through the generic-shop-items
-    // refactor.
-    const int PACK_SLOT_CHANCE_PERCENT = 30;
+    // Booster-pack injection: keep the second slot as a visible pack while
+    // the shop has only two item slots. Later generic shop work can split
+    // packs into their own rows/pools.
     bool pack_in_slot[MAX_SHOP_JOKERS] = {false};
     PackType pack_type_in_slot[MAX_SHOP_JOKERS] = {PACK_BUFFOON};
-    if (MAX_SHOP_JOKERS > 1 && (random() % 100) < PACK_SLOT_CHANCE_PERCENT)
+    if (MAX_SHOP_JOKERS > 1)
     {
         pack_in_slot[1] = true;
         pack_type_in_slot[1] = (random() % 2 == 0) ? PACK_BUFFOON : PACK_CELESTIAL;
@@ -4715,6 +4761,10 @@ static void game_shop_create_items(void)
         sprite_object->ty = int2fx(ITEM_SHOP_Y);
 
         print_price_under_sprite_object(sprite_object, shop_item->price);
+        if (shop_item->type == SHOP_ITEM_PACK)
+        {
+            print_shop_pack_label_under_sprite_object(sprite_object, shop_item->pack_type);
+        }
 
         sprite_position(
             sprite_object_get_sprite(sprite_object),

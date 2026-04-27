@@ -17,7 +17,7 @@ Current shop assumptions:
 - `MAX_SHOP_JOKERS` is 2.
 - `_shop_items_list` stores typed `ShopItem*` entries.
 - Implemented item kinds are `SHOP_ITEM_JOKER` and `SHOP_ITEM_PACK`.
-- Buffoon Pack items reuse a preview joker sprite in the shop slot and store `PackType`/`PackSize`.
+- Buffoon and Celestial Pack items reuse a preview joker sprite in the shop slot, store `PackType`/`PackSize`, and draw a small text label until real pack art exists.
 - Shop selection assumes one next-round button plus typed shop items.
 - Reroll rerolls the current typed shop items and returns unbought joker/pack-preview IDs to availability.
 
@@ -25,7 +25,7 @@ Still pending:
 
 - Voucher, consumable, playing-card, tarot, planet, and spectral shop item families.
 - Item-family-specific art, descriptions, and tooltips.
-- Weighted generation rules beyond the current joker plus occasional Buffoon Pack pass.
+- Weighted generation rules beyond the current joker plus visible second-slot Buffoon/Celestial Pack pass.
 
 ## Requirements
 
@@ -103,7 +103,7 @@ First milestone:
 
 Second milestone:
 
-- Add pack item support. Complete for occasional Buffoon Packs.
+- Add pack item support. Complete for a visible second-slot Buffoon/Celestial Pack.
 
 Third milestone:
 
