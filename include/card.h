@@ -83,6 +83,8 @@ typedef struct CardObject
 {
     Card* card;
     SpriteObject* sprite_object;
+    int sprite_layer;
+    bool debuffed_visual;
     bool selected;
 } CardObject;
 
@@ -124,6 +126,7 @@ CardObject* card_object_new(Card* card);
 void card_object_destroy(CardObject** card_object);
 void card_object_update(CardObject* card_object); // Update the card object position and scale
 void card_object_set_sprite(CardObject* card_object, int layer);
+void card_object_set_debuffed_visual(CardObject* card_object, bool debuffed);
 void card_object_shake(CardObject* card_object, mm_word sound_id);
 
 void card_object_set_selected(CardObject* card_object, bool selected);

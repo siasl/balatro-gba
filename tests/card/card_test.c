@@ -104,6 +104,57 @@ static void test_null_cards_produce_no_effects(void)
     assert_effect_is_empty(card_get_round_end_modifier_effect(NULL));
 }
 
+static void test_card_object_debuff_visual_toggle(void)
+{
+    card_init();
+    Card* card = card_new(SPADES, TEN);
+    CardObject* co = card_object_new(card);
+    card_object_set_sprite(co, 0);
+
+    assert(!co->debuffed_visual);
+
+    card_object_set_debuffed_visual(co, true);
+    assert(co->debuffed_visual);
+
+    card_object_set_debuffed_visual(co, true); // idempotent
+    assert(co->debuffed_visual);
+
+    card_object_set_debuffed_visual(co, false);
+    assert(!co->debuffed_visual);
+
+    card_object_set_debuffed_visual(NULL, true); // null-safe
+    assert(!co->debuffed_visual);
+
+    card_object_destroy(&co);
+    card_destroy(&card);
+}
+
+static void test_card_object_debuff_overlay_writes_pixels(void)
+{
+    // Verify the overlay actually modifies tile memory via halfword writes, not byte writes.
+    // Byte writes to GBA VRAM are silently ignored by hardware, so this test would fail
+    // if the implementation regresses to byte access.
+    card_init();
+    Card* card = card_new(HEARTS, FIVE);
+    CardObject* co = card_object_new(card);
+    card_object_set_sprite(co, 0);
+
+    // Pixel (5,5) is the first inset-region pixel on the main diagonal.
+    // tile 0, py=5, px=5 -> hw_idx = 0*16 + 5*2 + 5/4 = 11, shift = (5%4)*4 = 4 -> bits 7:4.
+    u16* hw = (u16*)tile_mem;
+
+    card_object_set_debuffed_visual(co, true);
+    assert(co->debuffed_visual);
+    assert(((hw[11] >> 4) & 0xF) == 1); // overlay pixel written (color index 1 = bright red)
+
+    card_object_set_debuffed_visual(co, false);
+    assert(!co->debuffed_visual);
+    assert(((hw[11] >> 4) & 0xF) == 0); // tile restored (deck_gfxTiles stub is all zeros)
+
+    card_object_destroy(&co);
+    card_destroy(&card);
+}
+
 int main(void)
 {
     test_card_new_defaults_to_no_modifiers();
@@ -113,5 +164,7 @@ int main(void)
     test_gold_card_only_pays_at_round_end();
     test_wild_card_matches_all_suits_without_other_effects();
     test_null_cards_produce_no_effects();
+    test_card_object_debuff_visual_toggle();
+    test_card_object_debuff_overlay_writes_pixels();
     return 0;
 }

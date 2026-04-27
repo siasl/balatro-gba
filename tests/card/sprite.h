@@ -4,9 +4,13 @@
 #include "maxmod.h"
 #include "tonc.h"
 
+#define CARD_SPRITE_SIZE 32
+
 typedef struct
 {
-    int dummy;
+    OBJ_ATTR* obj;
+    POINT pos;
+    int idx;
 } Sprite;
 
 typedef struct
@@ -32,5 +36,14 @@ void sprite_object_update(SpriteObject* sprite_object);
 void sprite_object_set_sprite(SpriteObject* sprite_object, Sprite* sprite);
 void sprite_object_shake(SpriteObject* sprite_object, mm_word sound_id);
 Sprite* sprite_object_get_sprite(SpriteObject* sprite_object);
+
+static inline void sprite_position(Sprite* sprite, int x, int y)
+{
+    if (sprite == NULL)
+        return;
+
+    sprite->pos.x = x;
+    sprite->pos.y = y;
+}
 
 #endif

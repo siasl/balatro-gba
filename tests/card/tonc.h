@@ -35,6 +35,8 @@ typedef struct
 #define ATTR1_SIZE_32               0
 #define TILE_MEM_OBJ_CHARBLOCK0_IDX 0
 #define TILE_SIZE                   1
+#define CLR_MAG                     0
+#define CLR_RED                     1
 
 extern u16 pal_obj_mem[256];
 extern u32 tile_mem[1][16384];
@@ -44,9 +46,22 @@ static inline FIXED int2fx(int value)
     return value * FIX_ONE;
 }
 
+static inline int fx2int(FIXED value)
+{
+    return value / FIX_ONE;
+}
+
 static inline void memcpy32(void* dst, const void* src, unsigned int count)
 {
     memcpy(dst, src, count * sizeof(u32));
+}
+
+static inline void obj_hide(GBAL_UNUSED OBJ_ATTR* obj)
+{
+}
+
+static inline void obj_unhide(GBAL_UNUSED OBJ_ATTR* obj, GBAL_UNUSED int mode)
+{
 }
 
 #endif

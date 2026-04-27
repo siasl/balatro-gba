@@ -258,8 +258,10 @@ static void display_discards(int value);
 static void set_hand(void);
 static u32 apply_card_scored_modifier_effects(CardObject* card_object);
 static bool card_object_is_blind_debuffed(const CardObject* card_object);
+static void sync_card_debuff_visual(CardObject* card_object);
 static u32 apply_fixed_xmult(u32 base_value, FIXED xmult);
 static bool game_debug_apply_planet_to_selected_hand(void);
+static void game_debug_cycle_suit_debuff_blind(void);
 static void seed_test_shop_debug_cards(void);
 static int deck_get_size(void);
 static int deck_get_max_size(void);
@@ -2092,6 +2094,16 @@ static bool card_object_is_blind_debuffed(const CardObject* card_object)
     return card_object != NULL && blind_card_is_debuffed(current_blind, card_object->card);
 }
 
+static void sync_card_debuff_visual(CardObject* card_object)
+{
+    if (card_object == NULL)
+    {
+        return;
+    }
+
+    card_object_set_debuffed_visual(card_object, card_object_is_blind_debuffed(card_object));
+}
+
 static u32 apply_card_scored_modifier_effects(CardObject* card_object)
 {
     if (card_object == NULL || !card_has_scored_modifier_effect(card_object->card))
@@ -2169,6 +2181,54 @@ static bool game_debug_apply_planet_to_selected_hand(void)
     play_sfx(SFX_BUTTON, MM_BASE_PITCH_RATE, BUTTON_SFX_VOLUME);
     set_hand();
     return true;
+}
+
+static void game_debug_cycle_suit_debuff_blind(void)
+{
+    // Cycle through the four suit-debuff boss blinds so the debuff overlay can be tested
+    // without waiting for one to roll naturally.
+    static const struct
+    {
+        enum BlindType type;
+        const char* label; // shown in the debug overlay
+    } suit_debuff_blinds[] = {
+        {BLIND_TYPE_CLUB,   "THE CLUB   (CLUBS)   "},
+        {BLIND_TYPE_GOAD,   "THE GOAD   (SPADES)  "},
+        {BLIND_TYPE_HEAD,   "THE HEAD   (HEARTS)  "},
+        {BLIND_TYPE_WINDOW, "THE WINDOW (DIAMONDS)"},
+    };
+    static const int num_suit_debuff_blinds = 4;
+
+    int next = 0;
+    for (int i = 0; i < num_suit_debuff_blinds; i++)
+    {
+        if (current_blind == suit_debuff_blinds[i].type)
+        {
+            next = (i + 1) % num_suit_debuff_blinds;
+            break;
+        }
+    }
+    current_blind = suit_debuff_blinds[next].type;
+
+    // Force all hand cards to re-evaluate their debuff state next frame by resetting
+    // the cached flag so card_object_set_debuffed_visual sees the change.
+    for (int i = 0; i <= hand_top; i++)
+    {
+        if (hand[i] != NULL)
+        {
+            hand[i]->debuffed_visual = false;
+        }
+    }
+
+    // Print the active blind name so the current debuff suit is visible on screen.
+    tte_erase_rect_wrapper(JOKER_INFO_TEXT_RECT);
+    tte_printf(
+        "#{P:%d,%d; cx:0x%X000}DBG: %s",
+        JOKER_INFO_TEXT_RECT.left,
+        JOKER_INFO_TEXT_RECT.top,
+        TTE_RED_PB,
+        suit_debuff_blinds[next].label
+    );
 }
 
 static void seed_test_shop_debug_cards(void)
@@ -2598,6 +2658,10 @@ static void game_playing_hand_row_on_key_transit(
     else if (key_hit(PAUSE_GAME))
     {
         game_debug_apply_planet_to_selected_hand();
+    }
+    else if (key_hit(KEY_SELECT))
+    {
+        game_debug_cycle_suit_debuff_blind();
     }
 }
 
@@ -3504,6 +3568,7 @@ static inline void played_cards_update_loop(void)
         }
 
         played[played_idx]->sprite_object->tscale = FIX_ONE;
+        sync_card_debuff_visual(played[played_idx]);
         card_object_update(played[played_idx]);
     }
 }
@@ -3784,6 +3849,7 @@ static inline void cards_in_hand_update_loop(void)
                         cards_drawn++;
 
                         discarded_card = true;
+                        continue; // hand[i] is NULL; skip position update this iteration
                     }
 
                     if (i == 0 && discarded_card == false && timer % FRAMES(10) == 0)
@@ -3808,6 +3874,7 @@ static inline void cards_in_hand_update_loop(void)
 
             hand[i]->sprite_object->tx = hand_x;
             hand[i]->sprite_object->ty = hand_y;
+            sync_card_debuff_visual(hand[i]);
             card_object_update(hand[i]);
         }
     }

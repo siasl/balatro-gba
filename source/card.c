@@ -5,6 +5,7 @@
 
 #include <maxmod.h>
 #include <stdlib.h>
+#include <string.h>
 
 // Audio
 #include "pool.h"
@@ -18,6 +19,14 @@ const static u16 _card_sprite_lut[NUM_SUITS][NUM_RANKS] = {
     {416, 432, 448, 464, 480, 496, 512, 528, 544, 560, 576, 592, 608},
     {624, 640, 656, 672, 688, 704, 720, 736, 752, 768, 784, 800, 816}
 };
+
+#define CARD_DEBUFF_X_COLOR_IDX 1  // palette index 1: bright red (0x30DE)
+#define CARD_DEBUFF_X_INSET     5  // pixels from the sprite edge; keeps X inside the card face
+#define CARD_SPRITE_LAYER_UNSET -1
+
+static void card_object_write_sprite_tiles(CardObject* card_object);
+static void card_object_draw_debuff_x_overlay(CardObject* card_object);
+static void card_debuff_overlay_set_pixel(u32* overlay_tiles, int x, int y, u8 color_idx);
 
 static CardModifierEffect card_modifier_effect_none(void)
 {
@@ -182,6 +191,8 @@ CardObject* card_object_new(Card* card)
 
     card_object->card = card;
     card_object->sprite_object = sprite_object_new();
+    card_object->sprite_layer = CARD_SPRITE_LAYER_UNSET;
+    card_object->debuffed_visual = false;
     card_object->selected = false;
 
     return card_object;
@@ -206,12 +217,9 @@ void card_object_update(CardObject* card_object)
 void card_object_set_sprite(CardObject* card_object, int layer)
 {
     int tile_index = CARD_TID + (layer * CARD_SPRITE_OFFSET);
-    memcpy32(
-        &tile_mem[TILE_MEM_OBJ_CHARBLOCK0_IDX][tile_index],
-        &deck_gfxTiles
-            [_card_sprite_lut[card_object->card->suit][card_object->card->rank] * TILE_SIZE],
-        TILE_SIZE * CARD_SPRITE_OFFSET
-    );
+    card_object->sprite_layer = layer;
+    card_object_write_sprite_tiles(card_object);
+
     Sprite* sprite = sprite_new(
         ATTR0_SQUARE | ATTR0_4BPP | ATTR0_AFF,
         ATTR1_SIZE_32,
@@ -220,6 +228,15 @@ void card_object_set_sprite(CardObject* card_object, int layer)
         layer + CARD_STARTING_LAYER
     );
     sprite_object_set_sprite(card_object->sprite_object, sprite);
+}
+
+void card_object_set_debuffed_visual(CardObject* card_object, bool debuffed)
+{
+    if (card_object == NULL || card_object->debuffed_visual == debuffed)
+        return;
+
+    card_object->debuffed_visual = debuffed;
+    card_object_write_sprite_tiles(card_object);
 }
 
 void card_object_shake(CardObject* card_object, mm_word sound_id)
@@ -246,4 +263,57 @@ Sprite* card_object_get_sprite(CardObject* card_object)
     if (card_object == NULL)
         return NULL;
     return sprite_object_get_sprite(card_object->sprite_object);
+}
+
+static void card_object_write_sprite_tiles(CardObject* card_object)
+{
+    if (card_object == NULL || card_object->card == NULL ||
+        card_object->sprite_layer == CARD_SPRITE_LAYER_UNSET)
+    {
+        return;
+    }
+
+    int tile_index = CARD_TID + (card_object->sprite_layer * CARD_SPRITE_OFFSET);
+    memcpy32(
+        &tile_mem[TILE_MEM_OBJ_CHARBLOCK0_IDX][tile_index],
+        &deck_gfxTiles
+            [_card_sprite_lut[card_object->card->suit][card_object->card->rank] * TILE_SIZE],
+        TILE_SIZE * CARD_SPRITE_OFFSET
+    );
+
+    if (card_object->debuffed_visual)
+    {
+        card_object_draw_debuff_x_overlay(card_object);
+    }
+}
+
+static void card_object_draw_debuff_x_overlay(CardObject* card_object)
+{
+    int tile_index = CARD_TID + (card_object->sprite_layer * CARD_SPRITE_OFFSET);
+    u32* card_tiles = (u32*)&tile_mem[TILE_MEM_OBJ_CHARBLOCK0_IDX][tile_index];
+
+    for (int y = CARD_DEBUFF_X_INSET; y < CARD_SPRITE_SIZE - CARD_DEBUFF_X_INSET; y++)
+    {
+        for (int x = CARD_DEBUFF_X_INSET; x < CARD_SPRITE_SIZE - CARD_DEBUFF_X_INSET; x++)
+        {
+            if (abs(x - y) <= 1 || abs(x - ((CARD_SPRITE_SIZE - 1) - y)) <= 1)
+            {
+                card_debuff_overlay_set_pixel(card_tiles, x, y, CARD_DEBUFF_X_COLOR_IDX);
+            }
+        }
+    }
+}
+
+static void card_debuff_overlay_set_pixel(u32* overlay_tiles, int x, int y, u8 color_idx)
+{
+    // GBA VRAM does not support 8-bit writes — they are silently ignored by the hardware.
+    // Use a 16-bit read-modify-write instead.
+    u16* hw_tiles = (u16*)overlay_tiles;
+    int tile_idx = (y / 8) * 4 + (x / 8);
+    int px = x % 8;
+    int py = y % 8;
+    int hw_idx = tile_idx * 16 + py * 2 + px / 4; // 16 halfwords per 4bpp tile
+    int shift = (px % 4) * 4;                      // nibble position within the halfword
+    u16 mask = (u16)(0x000F << shift);
+    hw_tiles[hw_idx] = (hw_tiles[hw_idx] & ~mask) | (u16)((color_idx & 0x0F) << shift);
 }
