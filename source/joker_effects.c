@@ -748,6 +748,11 @@ static u32 raised_fist_joker_effect(
             break;
 
         case JOKER_EVENT_ON_CARD_HELD:
+            if (scored_card == NULL)
+            {
+                break;
+            }
+
             if (get_scored_card_index() == *p_lowest_value_index)
             {
                 *joker_effect = &shared_joker_effect;
@@ -771,7 +776,7 @@ static u32 reserved_parking_joker_effect(
     JokerEffect** joker_effect
 )
 {
-    SCORE_ON_EVENT_ONLY(JOKER_EVENT_ON_CARD_HELD, joker_event)
+    SCORE_ON_EVENT_ONLY_WITH_CARD(scored_card, JOKER_EVENT_ON_CARD_HELD, joker_event)
 
     u32 effect_flags_ret = JOKER_EFFECT_FLAG_NONE;
 
@@ -1172,7 +1177,7 @@ static u32 shoot_the_moon_joker_effect(
     JokerEffect** joker_effect
 )
 {
-    SCORE_ON_EVENT_ONLY(JOKER_EVENT_ON_CARD_HELD, joker_event)
+    SCORE_ON_EVENT_ONLY_WITH_CARD(scored_card, JOKER_EVENT_ON_CARD_HELD, joker_event)
 
     u32 effect_flags_ret = JOKER_EFFECT_FLAG_NONE;
 
@@ -1205,6 +1210,11 @@ static u32 photograph_joker_effect(
             break;
 
         case JOKER_EVENT_ON_CARD_SCORED:
+            if (scored_card == NULL)
+            {
+                break;
+            }
+
             // has a face card been encountered already, and if not, is the current scoring card a
             // face card?
             if (*p_first_face_index == UNDEFINED && card_is_face(scored_card))
@@ -1333,6 +1343,11 @@ static u32 blueprint_brainstorm_joker_effect(
             default:
                 u8 copied_joker_id = copied_joker_object->joker->id;
                 const JokerInfo* copied_joker_info = get_joker_registry_entry(copied_joker_id);
+                if (copied_joker_info == NULL)
+                {
+                    copied_joker_object = NULL;
+                    break;
+                }
 
                 // Copy the persistent data
                 joker->persistent_state = copied_joker_object->joker->persistent_state;
@@ -1374,6 +1389,11 @@ static u32 hack_joker_effect(
             break;
 
         case JOKER_EVENT_ON_CARD_SCORED_END:
+            if (scored_card == NULL)
+            {
+                break;
+            }
+
             // Works the same way as Dusk, but check what rank the card is
             switch (scored_card->rank)
             {
@@ -1485,6 +1505,11 @@ static u32 sock_and_buskin_joker_effect(
             break;
 
         case JOKER_EVENT_ON_CARD_SCORED_END:
+            if (scored_card == NULL)
+            {
+                break;
+            }
+
             *joker_effect = &shared_joker_effect;
 
             // Works the same way as Dusk, but for face cards

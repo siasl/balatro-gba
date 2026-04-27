@@ -206,6 +206,9 @@ u32 joker_get_score_effect(
     JokerEffect** joker_effect
 )
 {
+    if (joker == NULL)
+        return JOKER_EFFECT_FLAG_NONE;
+
     const JokerInfo* jinfo = get_joker_registry_entry(joker->id);
     if (!jinfo)
         return JOKER_EFFECT_FLAG_NONE;
@@ -251,6 +254,23 @@ const char* joker_get_effect_line_2(int joker_id)
     }
 
     return joker_help_text[joker_id].effect_line_2;
+}
+
+const char* joker_get_rarity_name(int rarity)
+{
+    switch (rarity)
+    {
+        case COMMON_JOKER:
+            return "Common";
+        case UNCOMMON_JOKER:
+            return "Uncommon";
+        case RARE_JOKER:
+            return "Rare";
+        case LEGENDARY_JOKER:
+            return "Legendary";
+        default:
+            return "Unknown";
+    }
 }
 
 // JokerObject methods
@@ -353,9 +373,10 @@ bool joker_object_score(
         return false;
     }
 
+    Card* scored_card = (card_object != NULL) ? card_object->card : NULL;
     JokerEffect* joker_effect = NULL;
     u32 effect_flags_ret =
-        joker_get_score_effect(joker_object->joker, card_object->card, joker_event, &joker_effect);
+        joker_get_score_effect(joker_object->joker, scored_card, joker_event, &joker_effect);
 
     if (effect_flags_ret == JOKER_EFFECT_FLAG_NONE)
     {
@@ -375,10 +396,9 @@ bool joker_object_score(
 
     int cursorPosX = TILE_SIZE; // Offset of one tile to better center the text on the card
     int cursorPosY = 0;
-    if (joker_event == JOKER_EVENT_ON_CARD_HELD)
+    if (joker_event == JOKER_EVENT_ON_CARD_HELD && card_object != NULL)
     {
         // display the text on top of the card instead of below the Joker for Held Cards effects
-        // scored_card cannot be NULL here because of the joker event
         cursorPosX += fx2int(card_object->sprite_object->x);
         cursorPosY = HELD_CARD_SCORE_TEXT_Y;
     }
@@ -388,7 +408,7 @@ bool joker_object_score(
         cursorPosY = JOKER_SCORE_TEXT_Y;
     }
 
-    mm_word sfx_id;
+    mm_word sfx_id = UNDEFINED;
     if (effect_flags_ret & JOKER_EFFECT_FLAG_CHIPS)
     {
         chips = u32_protected_add(chips, joker_effect->chips);

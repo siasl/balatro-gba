@@ -2,6 +2,8 @@
 
 set -eu
 
+cd "$(dirname "$0")"
+
 run_test() {
     name="$1"
 
@@ -17,6 +19,9 @@ run_test() {
 }
 
 run_test bitset
+run_test blind
+run_test hand_levels
+run_test card
 run_test pool
 run_test list
 run_test util

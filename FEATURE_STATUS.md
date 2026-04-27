@@ -1,0 +1,468 @@
+# Balatro-GBA Feature Status
+
+This document summarizes what is currently implemented in this Game Boy Advance demake and what is not yet implemented. It is based on the current repository contents, especially the game state flow in `source/game.c`, card and hand logic in `source/card.c` and `source/hand_analysis.c`, blind data in `source/blind.c`, joker behavior in `source/joker.c` and `source/joker_effects.c`, and public TODO comments in headers and source files.
+
+The project is best described as a playable minimal Balatro-style run loop rather than a full Balatro port. Core poker-hand play, scoring, blinds, cashout, a joker shop backed by a typed shop-item wrapper, and a subset of jokers are present. Most higher-level Balatro systems such as deck variants, consumables, vouchers, packs, full blind behavior, collection/meta systems, and menus beyond starting/restarting are not present yet.
+
+## High-Level Status
+
+| Area | Status | Notes |
+| --- | --- | --- |
+| Boot and splash flow | Implemented | Disclaimer splash screen, timed/keypress skip, and looping main theme after splash. |
+| Main menu | Partially implemented | Main menu background and animated ace are implemented. Normal run start and a shop-testing shortcut are active. |
+| Run loop | Implemented | Start run, select blind, play round, score, cash out, visit shop, advance blinds/antes, win or lose. |
+| Card play | Implemented | Standard 52-card deck, draw, select up to 5 cards, play, discard, refill hand, sort by rank/suit, reorder cards by holding A. |
+| Poker hand detection | Implemented | High Card through Flush Five are represented; hand values are now level-aware and reset per run. |
+| Scoring pipeline | Implemented | Base/current hand chips/mult, individual scoring-card chips, joker scoring phases, score accumulation animation, win/lose check. |
+| Blinds | Partially implemented | Small, Big, Boss, and Showdown blind tokens/rewards/requirements exist. Wall/Vessel score requirements, Water/Needle round limits, and suit-debuff scoring for Club/Goad/Head/Window are wired. |
+| Shop | Partially implemented | Shop generation/storage now uses a typed shop-item wrapper, but only joker items are generated. Buying, selling, rerolling, and next-round flow still match the prior joker shop. |
+| Economy | Partially implemented | Money, blind rewards, remaining-hand rewards, interest, joker prices, sell values, and reroll costs are implemented. No debt/credit-card behavior or voucher/economy modifiers. |
+| Jokers | Partially implemented | 53 joker registry entries exist, with many working effects. Most Balatro jokers are absent. |
+| Joker editions | Not implemented | Edition constants and price deltas exist, but new jokers are always base edition and edition effects are not applied. |
+| Playing card modifiers | Partially implemented | Cards store enhancement, edition, and seal fields. Bonus, Mult, Steel, Gold, and Wild have helper/scoring support, but acquisition/UI is still mostly debug-only and editions/seals are not implemented. |
+| Consumables | Foundation only | Planet-to-hand mapping and hand-level upgrade helpers exist, and a debug in-round upgrade path is available. There is still no real consumable inventory or planet-card acquisition UI. |
+| Packs | Not implemented | No booster pack UI or contents. |
+| Deck/back selection | Not implemented | Run always uses a basic 52-card deck with Red Deck-style hand/discard counts. |
+| Antes | Implemented through Ante 8 | Ante target is `MAX_ANTE` 8. Endless mode is intentionally not implemented. |
+| Audio | Implemented | Main theme and several sound effects for card actions, buttons, scoring, chips, mult, xmult, and pop transitions. Some specific money/reward sounds are TODO. |
+| Graphics/UI | Implemented for current loop | Backgrounds, card sprites, joker sprites, blind tokens, text UI, animated panels, shop lights, score flames, and affine background are present. |
+| Save/progression | Not implemented | No persistent save, unlocks, collection, stats, profiles, settings, or seed input UI. |
+| Pause/deck peek | Not implemented | There is no real pause or deck-peek UI. `PAUSE_GAME` is currently repurposed as a debug Planet-upgrade shortcut during hand selection. |
+| Tests | Partially implemented | Unit tests exist for utility modules plus pure blind, hand-level, and card-modifier helper logic. Most gameplay state/UI flow is still not covered by tests. |
+
+## Implemented Gameplay Flow
+
+- Disclaimer splash screen with countdown and key skip.
+- Main menu with animated ace card, normal run start, and a shop-testing shortcut.
+- Run initialization with:
+  - 52 standard cards.
+  - Starting ante 1.
+  - Starting money $4.
+  - 4 hands and 4 discards.
+  - Score reset to 0.
+- Blind selection screen with three blind tokens per ante:
+  - Small Blind.
+  - Big Blind.
+  - One rolled Boss Blind.
+- Small and Big Blinds can be skipped.
+- Selecting a blind starts a round and increments the displayed round count.
+- Round play supports:
+  - Drawing up to hand size 8.
+  - Selecting/deselecting cards.
+  - Playing selected cards.
+  - Discarding selected cards.
+  - Sorting by rank or suit.
+  - Moving/reordering held cards.
+  - Moving/reordering held jokers.
+  - Debug `START` shortcut during hand selection to apply the current hand's matching Planet upgrade.
+- Round end supports:
+  - Blind completion check.
+  - Loss when out of hands and below required score.
+  - Win after beating Ante 8.
+  - Cashout panel and confirmation.
+  - Blind reward, remaining hand reward, interest reward, and held Gold Card payout.
+  - Resetting hands, discards, and score for the next blind.
+- Shop supports:
+  - Two typed shop item slots, currently populated only with jokers.
+  - Random joker selection from currently available jokers.
+  - Rarity-weighted joker rolling.
+  - Buying jokers if there is room and enough money.
+  - Selling owned jokers for half value.
+  - Rerolling shop jokers with increasing reroll cost.
+  - Returning unbought shop jokers to the available pool when leaving.
+  - Next Round button.
+- Game-over and win states support:
+  - Animated dialog.
+  - New-run button behavior using A.
+  - Clearing owned/run data and restarting.
+
+## Implemented Card and Hand Systems
+
+- Standard suits and ranks:
+  - Diamonds, Clubs, Hearts, Spades.
+  - Two through Ace.
+- Card value scoring:
+  - Number cards score face value.
+  - Face cards score 10.
+  - Aces score 11.
+- Maximum selected cards: 5.
+- Maximum hand size constant: 16.
+- Current default hand size: 8.
+- Current default deck size: 52.
+- Current maximum owned joker slots: 5.
+- Implemented hand types and starting level values:
+
+| Hand | Chips | Mult |
+| --- | ---: | ---: |
+| High Card | 5 | 1 |
+| Pair | 10 | 2 |
+| Two Pair | 20 | 2 |
+| Three of a Kind | 30 | 3 |
+| Straight | 30 | 4 |
+| Flush | 35 | 4 |
+| Full House | 40 | 4 |
+| Four of a Kind | 60 | 7 |
+| Straight Flush | 100 | 8 |
+| Royal Flush | 100 | 8 |
+| Five of a Kind | 120 | 12 |
+| Flush House | 140 | 14 |
+| Flush Five | 160 | 16 |
+
+- Hand levels:
+  - Each hand starts a new run at level 1, except `NONE`.
+  - Current chips/mult are stored in `source/hand_levels.c`.
+  - Planet mapping, display-name lookup, and upgrade helpers exist.
+  - Royal Flush uses the Straight Flush upgrade path while retaining its display name.
+- Hand analysis supports:
+  - N-of-a-kind detection.
+  - Two pair.
+  - Full house.
+  - Straights, including ace-low straights.
+  - Flushes.
+  - Wild Card suit matching for flush detection.
+  - Shortcut-style straight detection when the Shortcut joker is owned.
+  - Four Fingers-style 4-card straight/flush thresholds when Four Fingers is owned.
+  - Identifying which played cards actually score for the selected hand type.
+
+## Implemented Scoring Pipeline
+
+The scoring pipeline is state-based and includes:
+
+- Base hand chip/mult setup when selecting cards.
+- Transition from hand row to played-card row.
+- Determining scoring cards within the played hand.
+- Scoring individual cards.
+- Joker event phases:
+  - On joker created.
+  - On hand played.
+  - On card scored.
+  - On card scored end/retrigger.
+  - On card held.
+  - Independent joker scoring.
+  - On hand scored end.
+  - On hand discarded.
+  - On blind selected.
+  - On round end.
+- Score display truncation/suffixing for large numbers.
+- Protected add/multiply helpers to reduce overflow risk.
+- Chips and mult display updates.
+- Temporary hand score display.
+- Animated transfer from temporary score into round score.
+- Score flame animation when current chips times mult can beat the blind.
+
+Non-card joker events are dispatched immediately without a dedicated animation substate. Current joker effects mostly ignore these events, but the null-card-safe plumbing exists for future jokers.
+
+## Implemented Blinds
+
+Implemented blind infrastructure:
+
+- Small Blind.
+- Big Blind.
+- Boss Blind list.
+- Showdown Blind list.
+- Blind token graphics and palette handling.
+- Blind requirements by ante.
+- Blind rewards.
+- Blind effect metadata for score multipliers, discard limits, hand limits, and suit debuffs.
+- Wall and Vessel requirements are effect-aware.
+- Water starts the selected round with zero discards.
+- Needle starts the selected round with one hand.
+- Club, Goad, Head, and Window debuff matching suits during scoring.
+- Debuffed cards still participate in hand formation, but they add no card chips and do not fire card-scored/card-scored-end joker events.
+- Random boss/showdown blind rolling from unbeaten lists.
+- Marking boss/showdown blinds as beaten.
+- Boss blind token colors and background color theming.
+
+Defined blind types:
+
+- Small, Big.
+- Bosses: Hook, Ox, House, Wall, Wheel, Arm, Club, Fish, Psychic, Goad, Water, Window, Manacle, Eye, Mouth, Plant, Serpent, Pillar, Needle, Head, Tooth, Flint, Mark.
+- Showdowns: Acorn, Leaf, Vessel, Heart, Bell.
+
+Not implemented for blinds:
+
+- Most boss blind gameplay effects. Hand restrictions, card flipping, money drain, showdown-specific mechanics, and dedicated debuff visuals are still not implemented.
+- Tags/rewards from skipping blinds.
+- Blind preview details beyond requirement and reward.
+
+## Implemented Jokers
+
+The current joker registry contains 53 entries, IDs 0 through 52. These can appear in the shop, be bought, sold, reordered, score effects, and use joker sprites.
+
+Implemented joker registry entries:
+
+| ID | Joker | Status |
+| ---: | --- | --- |
+| 0 | Joker | Implemented: +Mult independent effect. |
+| 1 | Abstract Joker | Implemented: +Mult per owned joker. |
+| 2 | Half Joker | Implemented: +Mult for hands of 3 or fewer played cards. |
+| 3 | Misprint | Implemented: random +Mult. |
+| 4 | Scary Face | Implemented: +Chips on scored face cards. |
+| 5 | Sock and Buskin | Implemented: retriggers scored face cards. |
+| 6 | Acrobat | Implemented: XMult on final hand. |
+| 7 | Fibonacci | Implemented: +Mult on A, 2, 3, 5, 8. |
+| 8 | Scholar | Implemented: +Chips/+Mult on scored aces. |
+| 9 | Crafty Joker | Implemented: +Chips on flush hands. |
+| 10 | Droll Joker | Implemented: +Mult on flush hands. |
+| 11 | Raised Fist | Implemented: held-card +Mult based on lowest card value. |
+| 12 | Reserved Parking | Implemented: held face-card money chance. |
+| 13 | Business Card | Implemented: scored face-card money chance. |
+| 14 | Hanging Chad | Implemented: first scoring-card retriggers. |
+| 15 | Joker Stencil | Implemented: XMult based on empty joker slots and Stencils. |
+| 16 | Banner | Implemented: +Chips from remaining discards. |
+| 17 | Shoot the Moon | Implemented: held queens give +Mult. |
+| 18 | Greedy Joker | Implemented: diamonds give +Mult. |
+| 19 | Lusty Joker | Implemented: hearts give +Mult. |
+| 20 | Wrathful Joker | Implemented: spades give +Mult. |
+| 21 | Gluttonous Joker | Implemented: clubs give +Mult. |
+| 22 | Crazy Joker | Implemented: +Mult on straights. |
+| 23 | Mad Joker | Implemented: +Mult on two pair. |
+| 24 | Clever Joker | Implemented: +Chips on two pair. |
+| 25 | Devious Joker | Implemented: +Chips on straights. |
+| 26 | Even Steven | Implemented: even-numbered scored cards give +Mult. |
+| 27 | Blackboard | Implemented: XMult if held hand contains only spades/clubs. |
+| 28 | Mystic Summit | Implemented: +Mult with no discards remaining. |
+| 29 | Walkie Talkie | Implemented: +Chips/+Mult on scored 10s and 4s. |
+| 30 | Zany Joker | Implemented: +Mult on three of a kind. |
+| 31 | Wily Joker | Implemented: +Chips on three of a kind. |
+| 32 | Sly Joker | Implemented: +Chips on pair. |
+| 33 | Jolly Joker | Implemented: +Mult on pair. |
+| 34 | Blue Joker | Implemented: +Chips based on deck size. |
+| 35 | Odd Todd | Implemented: +Chips on odd-valued scored cards. |
+| 36 | The Duo | Implemented: XMult on pair. |
+| 37 | The Trio | Implemented: XMult on three of a kind. |
+| 38 | The Order | Implemented: XMult on straight. |
+| 39 | The Tribe | Implemented: XMult on flush. |
+| 40 | The Family | Implemented: XMult on four of a kind. |
+| 41 | Brainstorm | Implemented: copies first joker, with loop protection. |
+| 42 | Smiley Face | Implemented: +Mult on scored face cards. |
+| 43 | Bull | Implemented: +Chips from current money. |
+| 44 | Photograph | Implemented: first scored face card gives XMult. |
+| 45 | Hack | Implemented: retriggers scored 2, 3, 4, and 5. |
+| 46 | Pareidolia | Partially implemented: makes all cards count as face cards, but has no direct scoring effect. |
+| 47 | Bootstraps | Implemented: +Mult from money. |
+| 48 | Shortcut | Partially implemented: changes straight detection, but has no direct scoring effect. |
+| 49 | Dusk | Implemented: retriggers cards on final hand. |
+| 50 | Four Fingers | Partially implemented: changes straight/flush size to 4, but has no direct scoring effect. |
+| 51 | Seltzer | Implemented: retriggers cards for limited hands, then expires. |
+| 52 | Blueprint | Implemented: copies next joker, with copy-chain handling. |
+
+Joker framework features implemented:
+
+- Joker sprite loading from multiple spritesheets.
+- Palette bank allocation and reuse for joker sprites.
+- Owned joker list.
+- Shop joker list.
+- Available-joker bitset to prevent duplicates in shop/owned state.
+- Joker sell value.
+- Joker shake/score animation.
+- Joker text feedback for chips, mult, XMult, money, and custom messages.
+- Joker expiration animation/list.
+- Copy behavior for Blueprint and Brainstorm.
+- Null-card-safe joker scoring for non-card events.
+- Special ownership hooks for Pareidolia, Shortcut, and Four Fingers.
+
+Not implemented for jokers:
+
+- Most of the full Balatro joker roster.
+- Legendary joker acquisition; the rarity constant exists, but chance is 0.
+- Joker editions/effects: Foil, Holographic, Polychrome, Negative.
+- Negative joker capacity increase.
+- Joker tooltips/descriptions.
+- Discover/collection UI.
+- Destruction and shop-interaction event hooks for future jokers.
+- Joker behavior that depends on unimplemented systems such as tarot, spectral cards, packs, vouchers, modifier scoring, planet-card UI, or deck manipulation.
+
+## Implemented Shop and Economy Details
+
+Implemented:
+
+- Starting money: $4.
+- Blind rewards:
+  - Small Blind: $3.
+  - Big Blind: $4.
+  - Boss Blind: $5.
+  - Showdown Blind: $8.
+- Remaining-hand reward during cashout.
+- Interest: $1 per $5, capped at $5.
+- Joker purchase prices from base values.
+- Joker sell prices at half purchase value.
+- Reroll base cost $5, increasing by $1 per reroll during the shop visit.
+- Reroll removes current shop items, returns unbought jokers to availability, and creates new shop items.
+
+Not implemented:
+
+- Booster packs.
+- Vouchers.
+- Consumables.
+- Non-joker shop items.
+- Coupon/sale mechanics.
+- Economy modifiers from vouchers or deck backs.
+- Tags from skipping blinds.
+- Credit Card-style debt behavior.
+
+## Implemented UI, Graphics, and Audio
+
+Implemented graphics/UI:
+
+- Splash/disclaimer screen.
+- Main menu background.
+- Animated ace card on main menu.
+- Game background.
+- Card-playing background.
+- Round-end background/panel.
+- Shop background/panel.
+- Blind-select background/panel.
+- Affine background layer and HBlank handling.
+- Card sprites.
+- Joker sprites.
+- Blind token sprites.
+- Text rendering using the custom system font.
+- Button highlights.
+- Selection grids for card, joker, shop, and bottom-button rows.
+- Panel slide/pop animations.
+- Shop light palette animation.
+- Joker/card shake animation hooks.
+- Score flame animation.
+
+Implemented audio:
+
+- Main theme playback.
+- Button sound.
+- Card focus/select/deselect/draw/discard-style sounds.
+- Chips card sound.
+- Generic chips sound.
+- Mult sound.
+- XMult sound.
+- Chips accumulation sound.
+- Pop sound.
+
+Not implemented or TODO:
+
+- Dedicated money sound effect.
+- Some reward-counting sound effects.
+- Options menu for audio, speed, controls, or accessibility.
+
+## Implemented Technical/Engine Support
+
+Implemented:
+
+- State table for splash, menu, playing, round-end, shop, blind-select, lose, and win states.
+- Sprite abstraction.
+- Selection grid abstraction.
+- Button abstraction.
+- List, pool allocator, and bitset utilities.
+- Protected unsigned integer add/multiply helpers.
+- Text truncation/suffixing for large values.
+- Build system and Docker build setup.
+- Doxygen configuration.
+- Unit tests for lower-level utility modules plus pure blind, hand-level, and card-modifier helpers.
+
+Partially implemented/refactor-in-progress:
+
+- `GameVariables` is defined but empty and explicitly marked WIP.
+- `common_ui` exists as a compatibility layer and currently delegates to legacy background switching.
+- Some gameplay variables remain file-static in `source/game.c`.
+
+## Not Implemented Compared to Full Balatro
+
+Major gameplay systems absent:
+
+- Deck/back selection and deck-specific rules.
+- Full set of Balatro decks.
+- Full joker roster.
+- Joker stickers.
+- Joker editions and negative joker capacity effects.
+- Full playing card enhancement acquisition/rendering.
+- Playing card seal scoring/rendering.
+- Playing card edition scoring/rendering.
+- Tarot cards.
+- Planet card UI/inventory/acquisition beyond the debug upgrade shortcut.
+- Spectral cards.
+- Vouchers.
+- Booster packs.
+- Tags from skipped blinds.
+- Most boss blind effects.
+- Run seed entry/display.
+- Challenge runs.
+- Stake difficulties.
+- Unlocks.
+- Collection.
+- Statistics.
+- Achievements.
+- Profiles.
+- Settings.
+- Pause menu.
+- Deck-view/peek UI.
+- Consumable slots.
+- Card buying/removing/transforming.
+- Shop item types beyond jokers.
+- Boss reroll vouchers or mechanics.
+- Endless mode past Ante 8.
+- Final score/run summary.
+- Save/load persistence.
+
+Card system gaps:
+
+- The deck is always initialized as a plain 52-card deck outside of the shop-test debug path.
+- Card enhancement acquisition is not exposed through normal gameplay yet.
+- There is no card edition scoring/rendering state in gameplay.
+- There is no card seal scoring/rendering state in gameplay.
+- There is no card destruction/removal system exposed through gameplay.
+- There is no card duplication, suit/rank conversion, or deck editing system exposed through gameplay.
+
+Blind system gaps:
+
+- Blind types are visually/data-defined, but most unique restrictions and side effects are still missing.
+- Skipping blinds does not award tags.
+- Showdown blinds exist in data/graphics flow, but their special effects are missing.
+
+Shop gaps:
+
+- Shop inventory is fixed to at most two item slots.
+- Shop cannot yet generate packs, vouchers, tarot, planet, spectral, or playing-card items.
+- Non-joker item generation/pools are not implemented yet.
+- No item descriptions or inspection UI.
+
+Menu/meta gaps:
+
+- Only the play path is implemented on the main menu.
+- No options/settings screen.
+- No controls-remapping screen.
+- No credits screen in-game.
+- No seed screen.
+- No run history.
+
+## Known Caveats and Risks
+
+- The project README describes the ROM as a minimal tech demo, and the source reflects that scope.
+- Boss blind score multipliers/rewards are implemented, but boss blind effects are not.
+- `PEEK_DECK` and `PAUSE_GAME` are declared as controls but explicitly marked not implemented.
+- `GameVariables` is currently an empty WIP refactor target, so many game systems still depend on file-static globals.
+- Joker editions are represented by constants and a price lookup, but `joker_new()` always creates base-edition jokers.
+- `MAX_SHOP_JOKERS` is fixed at 2 and explicitly marked as needing future dynamic item support.
+- Interest constants are fixed and explicitly marked as needing future support for interest-related jokers/vouchers.
+- Some declared joker events are not dispatched in current gameplay flow, limiting future joker behavior until those hooks are connected.
+- The independent/non-card joker scoring path should be reviewed carefully: `joker_object_score()` currently dereferences `card_object->card` before effect functions can reject events that do not use a scored card.
+
+## Test Coverage Status
+
+Implemented tests:
+
+- Pool allocator tests.
+- List tests, including insertion, removal, iteration, and swap.
+- Bitset tests.
+- Utility formatting tests for suffixed integer strings.
+
+Not covered by automated tests:
+
+- Game state transitions.
+- Round flow.
+- Scoring pipeline.
+- Hand analysis edge cases beyond incidental use.
+- Joker effects.
+- Shop behavior.
+- Blind selection and progression.
+- Sprite/UI behavior.
+- Audio behavior.
+- Win/loss/restart flow.

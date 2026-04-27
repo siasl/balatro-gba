@@ -143,6 +143,7 @@ size_t get_joker_registry_size(void);
 const char* joker_get_display_name(int joker_id);
 const char* joker_get_effect_line_1(int joker_id);
 const char* joker_get_effect_line_2(int joker_id);
+const char* joker_get_rarity_name(int rarity);
 
 void joker_init();
 

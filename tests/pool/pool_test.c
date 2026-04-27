@@ -3,6 +3,7 @@
 #include "util.h"
 #include "test_structures.h"
 
+#include <inttypes.h>
 #include <stdbool.h>
 #include <stdio.h>
 #include <stdlib.h>
@@ -21,7 +22,7 @@ void print_time_diff(timestamp_t start, timestamp_t end)
 {
     int64_t diff_nsec = end.tv_nsec - start.tv_nsec;
 
-    printf("Elapsed: %ld ns\n", diff_nsec);
+    printf("Elapsed: %" PRId64 " ns\n", diff_nsec);
 }
 
 int get_random(int low, int high)

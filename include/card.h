@@ -40,11 +40,43 @@
 
 #define IMPOSSIBLY_HIGH_CARD_VALUE 100
 
-// Card types
+typedef enum CardEnhancement
+{
+    CARD_ENHANCEMENT_NONE,
+    CARD_ENHANCEMENT_BONUS,
+    CARD_ENHANCEMENT_MULT,
+    CARD_ENHANCEMENT_WILD,
+    CARD_ENHANCEMENT_GLASS,
+    CARD_ENHANCEMENT_STEEL,
+    CARD_ENHANCEMENT_STONE,
+    CARD_ENHANCEMENT_GOLD,
+    CARD_ENHANCEMENT_LUCKY,
+} CardEnhancement;
+
+typedef enum CardEdition
+{
+    CARD_EDITION_NONE,
+    CARD_EDITION_FOIL,
+    CARD_EDITION_HOLOGRAPHIC,
+    CARD_EDITION_POLYCHROME,
+} CardEdition;
+
+typedef enum CardSeal
+{
+    CARD_SEAL_NONE,
+    CARD_SEAL_GOLD,
+    CARD_SEAL_RED,
+    CARD_SEAL_BLUE,
+    CARD_SEAL_PURPLE,
+} CardSeal;
+
 typedef struct Card
 {
     u8 suit;
     u8 rank;
+    u8 enhancement;
+    u8 edition;
+    u8 seal;
 } Card;
 
 typedef struct CardObject
@@ -54,6 +86,20 @@ typedef struct CardObject
     bool selected;
 } CardObject;
 
+typedef struct CardModifierEffect
+{
+    u32 chips;
+    u32 mult;
+    FIXED xmult;
+    u32 money;
+} CardModifierEffect;
+
+#define CARD_MODIFIER_BONUS_CHIPS              30
+#define CARD_MODIFIER_MULT_BONUS               4
+#define CARD_MODIFIER_GOLD_HELD_MONEY          3
+#define CARD_MODIFIER_STEEL_XMULT_NUMERATOR    3
+#define CARD_MODIFIER_STEEL_XMULT_DENOMINATOR  2
+
 // Card functions
 void card_init();
 
@@ -61,6 +107,17 @@ void card_init();
 Card* card_new(u8 suit, u8 rank);
 void card_destroy(Card** card);
 u8 card_get_value(Card* card);
+void card_set_enhancement(Card* card, CardEnhancement enhancement);
+void card_set_edition(Card* card, CardEdition edition);
+void card_set_seal(Card* card, CardSeal seal);
+bool card_is_wild(const Card* card);
+bool card_has_suit_for_scoring(const Card* card, u8 suit);
+bool card_has_scored_modifier_effect(const Card* card);
+bool card_has_held_in_hand_modifier_effect(const Card* card);
+bool card_has_round_end_modifier_effect(const Card* card);
+CardModifierEffect card_get_scored_modifier_effect(const Card* card);
+CardModifierEffect card_get_held_in_hand_modifier_effect(const Card* card);
+CardModifierEffect card_get_round_end_modifier_effect(const Card* card);
 
 // CardObject methods
 CardObject* card_object_new(Card* card);

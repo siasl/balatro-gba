@@ -14,6 +14,7 @@
 #include "game/common_ui.h"
 #include "graphic_utils.h"
 #include "hand_analysis.h"
+#include "hand_levels.h"
 #include "joker.h"
 #include "list.h"
 #include "selection_grid.h"
@@ -26,6 +27,7 @@
 #include <maxmod.h>
 #include <stdint.h>
 #include <stdlib.h>
+#include <string.h>
 
 #define STRAIGHT_AND_FLUSH_SIZE_FOUR_FINGERS 4
 #define STRAIGHT_AND_FLUSH_SIZE_DEFAULT      5
@@ -35,13 +37,15 @@
 #define ROUND_END_REWARD_AMOUNT_X 168
 #define ROUND_END_REWARD_TEXT_X   88
 #define SCORED_CARD_TEXT_Y        48
+#define HELD_CARD_TEXT_Y          108
 
 // SE sizes
 #define ROUND_END_BLACK_PANEL_INIT_BOTTOM_SE 12
 
 #define MAIN_MENU_BUTTONS             2
-#define MAIN_MENU_IMPLEMENTED_BUTTONS 1 // Remove this once all buttons are implemented
+#define MAIN_MENU_IMPLEMENTED_BUTTONS 2 // Remove this once all buttons are implemented
 #define MAIN_MENU_PLAY_BTN_IDX        0
+#define MAIN_MENU_TEST_SHOP_BTN_IDX   1
 
 // TODO: Properly define and use
 #define MENU_POP_OUT_ANIM_FRAMES 20
@@ -133,7 +137,10 @@
 #define TM_SCORE_LERP_INTERVAL 2
 
 // Shop
-#define REROLL_BASE_COST 5 // Base cost for rerolling the shop items
+#define REROLL_BASE_COST          5 // Base cost for rerolling the shop items
+#define TEST_SHOP_STARTING_MONEY  50
+#define UNDISCARD_START_WAIT      2
+#define UNDISCARD_UPDATES_PER_FRAME 3
 
 #define NEXT_ROUND_BTN_SEL_X 0
 
@@ -190,13 +197,6 @@ enum BlindTokens
     BOSS_BLIND,
     NUM_BLINDS_PER_ANTE
 };
-
-typedef struct
-{
-    u32 chips;
-    u32 mult;
-    char* display_name;
-} HandValues;
 
 // Used as a No Operation for game states that have no init and/or exit function.
 // ricfehr3 did the work of determining whether a noop or a NULL check was more
@@ -256,6 +256,11 @@ static void display_round(void);
 static void display_hands(int value);
 static void display_discards(int value);
 static void set_hand(void);
+static u32 apply_card_scored_modifier_effects(CardObject* card_object);
+static bool card_object_is_blind_debuffed(const CardObject* card_object);
+static u32 apply_fixed_xmult(u32 base_value, FIXED xmult);
+static bool game_debug_apply_planet_to_selected_hand(void);
+static void seed_test_shop_debug_cards(void);
 static int deck_get_size(void);
 static int deck_get_max_size(void);
 static void increment_blind(enum BlindState increment_reason);
@@ -265,6 +270,7 @@ static bool check_and_score_joker_for_event(
     CardObject* card_object,
     enum JokerEvent joker_event
 );
+static void score_all_jokers_for_event(enum JokerEvent joker_event);
 static int calculate_interest_reward(void);
 static void game_over_anim_frame(void);
 
@@ -323,12 +329,14 @@ static bool jokers_sel_row_on_selection_changed(
 );
 static int jokers_sel_row_get_size(void);
 static void game_shop_create_items(void);
+static void game_main_menu_draw_test_options(void);
 
 static void erase_price_under_sprite_object(SpriteObject* sprite_object);
 static void print_price_under_sprite_object(SpriteObject* sprite_object, int price);
 static void clear_joker_info(void);
 static void show_joker_info(JokerObject* joker_object);
 static void game_round_end_extend_black_panel_down(int black_panel_bottom);
+static void shop_items_clear(bool return_to_pool);
 
 static void remove_owned_joker(int owned_joker_idx);
 
@@ -402,6 +410,7 @@ static const Rect HAND_SIZE_RECT            = {128,     128,    152,    160 }; /
 static const Rect HAND_SIZE_RECT_SELECT     = {128,     128,    152,    136 };
 static const Rect HAND_SIZE_RECT_PLAYING    = {128,     152,    152,    160 };
 static const Rect HAND_TYPE_RECT            = {8,       64,     64,     72  };
+static const Rect HAND_LEVEL_RECT           = {64,      64,     96,     72  };
 // Score displayed in the same place as the hand type
 static const Rect TEMP_SCORE_RECT           = {8,       64,     64,     72  }; 
 static const Rect SCORE_RECT                = {24,      48,     64,     56  };
@@ -434,6 +443,7 @@ static const Rect SHOP_REROLL_RECT          = {88,      96,     UNDEFINED, UNDEF
 static const Rect GAME_LOSE_MSG_TEXT_RECT   = {104,     72,     UNDEFINED, UNDEFINED};
 // 1 character to the right of GAME_LOSE
 static const Rect GAME_WIN_MSG_TEXT_RECT    = {112,      72,     UNDEFINED, UNDEFINED};
+static const Rect MAIN_MENU_TEST_OPTIONS_RECT = {64,    136,    176,       144      };
 
 static const BG_POINT HELD_JOKERS_POS       = {108,     10};
 static const BG_POINT JOKER_DISCARD_TARGET  = {240,     30};
@@ -524,23 +534,6 @@ SelectionGrid shop_selection_grid = {
 static const int HAND_SPACING_LUT[MAX_HAND_SIZE] =
     {28, 28, 28, 28, 27, 21, 18, 15, 13, 12, 10, 9, 9, 8, 8, 7};
 
-static const HandValues hand_base_values[] = {
-    {.chips = 0,   .mult = 0,  .display_name = NULL     }, // NONE
-    {.chips = 5,   .mult = 1,  .display_name = "Hi-Card"}, // HIGH_CARD
-    {.chips = 10,  .mult = 2,  .display_name = "Pair"   }, // PAIR
-    {.chips = 20,  .mult = 2,  .display_name = "2 Pair" }, // TWO_PAIR
-    {.chips = 30,  .mult = 3,  .display_name = "3 OAK"  }, // THREE_OF_A_KIND
-    {.chips = 30,  .mult = 4,  .display_name = "Strt"   }, // STRAIGHT
-    {.chips = 35,  .mult = 4,  .display_name = "Flush"  }, // FLUSH
-    {.chips = 40,  .mult = 4,  .display_name = "Full H" }, // FULL_HOUSE
-    {.chips = 60,  .mult = 7,  .display_name = "4 OAK"  }, // FOUR_OF_A_KIND
-    {.chips = 100, .mult = 8,  .display_name = "Strt F" }, // STRAIGHT_FLUSH
-    {.chips = 100, .mult = 8,  .display_name = "Royal F"}, // ROYAL_FLUSH
-    {.chips = 120, .mult = 12, .display_name = "5 OAK"  }, // FIVE_OF_A_KIND
-    {.chips = 140, .mult = 14, .display_name = "Flush H"}, // FLUSH_HOUSE
-    {.chips = 160, .mult = 16, .display_name = "Flush 5"}  // FLUSH_FIVE
-};
-
 static const SubStateActionFn shop_state_actions[] = {
     game_shop_intro,
     game_shop_process_user_input,
@@ -603,6 +596,7 @@ static int blind_reward = 0;
 static int hand_reward = 0;
 static int interest_reward = 0;
 static int interest_to_count = 0;
+static int gold_card_reward = 0;
 static int interest_start_time = UNDEFINED;
 
 // Red deck default (can later be moved to a deck.h file or something)
@@ -651,7 +645,26 @@ static List _discarded_jokers_list;
 static List _expired_jokers_list;
 
 BITSET_DEFINE(_avail_jokers_bitset, MAX_DEFINABLE_JOKERS)
-static List _shop_jokers_list;
+static List _shop_items_list;
+
+typedef enum ShopItemType
+{
+    SHOP_ITEM_NONE,
+    SHOP_ITEM_JOKER,
+} ShopItemType;
+
+typedef struct ShopItem
+{
+    ShopItemType type;
+    u8 price;
+    bool sold;
+    bool rerollable;
+    JokerObject* joker_object;
+} ShopItem;
+
+#define MAX_SHOP_ITEMS MAX_SHOP_JOKERS
+static ShopItem _shop_item_storage[MAX_SHOP_ITEMS];
+static bool _shop_item_slot_used[MAX_SHOP_ITEMS];
 
 // Stacks
 static CardObject* played[MAX_SELECTION_SIZE] = {NULL};
@@ -702,6 +715,137 @@ static inline void reset_shop_jokers(void)
 static inline bool no_avail_jokers(void)
 {
     return bitset_is_empty(&_avail_jokers_bitset);
+}
+
+static ShopItem* shop_item_alloc(void)
+{
+    for (int i = 0; i < MAX_SHOP_ITEMS; i++)
+    {
+        if (!_shop_item_slot_used[i])
+        {
+            _shop_item_slot_used[i] = true;
+            memset(&_shop_item_storage[i], 0, sizeof(_shop_item_storage[i]));
+            return &_shop_item_storage[i];
+        }
+    }
+
+    return NULL;
+}
+
+static void shop_item_free(ShopItem* shop_item)
+{
+    if (shop_item == NULL)
+    {
+        return;
+    }
+
+    int idx = (int)(shop_item - &_shop_item_storage[0]);
+    if (idx < 0 || idx >= MAX_SHOP_ITEMS)
+    {
+        return;
+    }
+
+    _shop_item_slot_used[idx] = false;
+    memset(shop_item, 0, sizeof(*shop_item));
+}
+
+static ShopItem* shop_item_new_joker(int joker_id)
+{
+    ShopItem* shop_item = shop_item_alloc();
+    if (shop_item == NULL)
+    {
+        return NULL;
+    }
+
+    shop_item->type = SHOP_ITEM_JOKER;
+    shop_item->sold = false;
+    shop_item->rerollable = true;
+    shop_item->joker_object = joker_object_new(joker_new(joker_id));
+    if (shop_item->joker_object == NULL)
+    {
+        shop_item_free(shop_item);
+        return NULL;
+    }
+
+    shop_item->price = shop_item->joker_object->joker->value;
+    return shop_item;
+}
+
+static SpriteObject* shop_item_get_sprite_object(ShopItem* shop_item)
+{
+    if (shop_item == NULL)
+    {
+        return NULL;
+    }
+
+    switch (shop_item->type)
+    {
+        case SHOP_ITEM_JOKER:
+            return shop_item->joker_object ? shop_item->joker_object->sprite_object : NULL;
+        default:
+            return NULL;
+    }
+}
+
+static void shop_item_show_info(ShopItem* shop_item)
+{
+    if (shop_item == NULL)
+    {
+        clear_joker_info();
+        return;
+    }
+
+    switch (shop_item->type)
+    {
+        case SHOP_ITEM_JOKER:
+            show_joker_info(shop_item->joker_object);
+            return;
+        default:
+            clear_joker_info();
+            return;
+    }
+}
+
+static void shop_item_return_to_pool(ShopItem* shop_item)
+{
+    if (shop_item == NULL || shop_item->sold)
+    {
+        return;
+    }
+
+    switch (shop_item->type)
+    {
+        case SHOP_ITEM_JOKER:
+            if (shop_item->joker_object != NULL)
+            {
+                set_shop_joker_avail(shop_item->joker_object->joker->id, true);
+            }
+            return;
+        default:
+            return;
+    }
+}
+
+static void shop_item_destroy(ShopItem** shop_item_ptr)
+{
+    if (shop_item_ptr == NULL || *shop_item_ptr == NULL)
+    {
+        return;
+    }
+
+    ShopItem* shop_item = *shop_item_ptr;
+
+    switch (shop_item->type)
+    {
+        case SHOP_ITEM_JOKER:
+            joker_object_destroy(&shop_item->joker_object);
+            break;
+        default:
+            break;
+    }
+
+    shop_item_free(shop_item);
+    *shop_item_ptr = NULL;
 }
 
 static inline void played_push(CardObject* card_object)
@@ -800,7 +944,7 @@ void game_init()
     _owned_jokers_list = list_create();
     _discarded_jokers_list = list_create();
     _expired_jokers_list = list_create();
-    _shop_jokers_list = list_create();
+    _shop_items_list = list_create();
     // TODO: Move this to an initialization of the play scoring states
     _joker_scored_itr = list_itr_create(&_owned_jokers_list);
 
@@ -817,6 +961,7 @@ void game_init()
     money = STARTING_MONEY;
     score = STARTING_SCORE;
     round = 0;
+    hand_levels_init_run();
 
     // Initialize/reset unbeaten Boss/Showdown Blinds so they are all available
     init_unbeaten_blinds_list(false);
@@ -1571,10 +1716,12 @@ void change_background_legacy(enum BackgroundId id)
 
         main_bg_se_clear_rect(ROUND_END_MENU_RECT);
         tte_erase_rect_wrapper(HAND_SIZE_RECT);
+        tte_erase_rect_wrapper(HAND_LEVEL_RECT);
     }
     else if (id == BG_SHOP)
     {
         toggle_windows(false, true);
+        tte_erase_rect_wrapper(HAND_LEVEL_RECT);
 
         GRIT_CPY(pal_bg_mem, background_shop_gfxPal);
         GRIT_CPY(&tile_mem[MAIN_BG_CBB], background_shop_gfxTiles);
@@ -1601,6 +1748,8 @@ void change_background_legacy(enum BackgroundId id)
     }
     else if (id == BG_BLIND_SELECT)
     {
+        tte_erase_rect_wrapper(HAND_LEVEL_RECT);
+
         // If this is the first time we see this menu this Ante, roll a boss blind
         // This check is there for future safety, if we have any kind of pause menu
         // so we don't reroll the boss blind every time this menu is opened
@@ -1778,6 +1927,7 @@ void change_background_legacy(enum BackgroundId id)
     {
         toggle_windows(false, false);
 
+        tte_erase_rect_wrapper(HAND_LEVEL_RECT);
         tte_erase_screen();
         GRIT_CPY(pal_bg_mem, background_main_menu_gfxPal);
         GRIT_CPY(&tile_mem[MAIN_BG_CBB], background_main_menu_gfxTiles);
@@ -1913,17 +2063,125 @@ static void print_hand_type(const char* hand_type_str)
 static void set_hand(void)
 {
     tte_erase_rect_wrapper(HAND_TYPE_RECT);
+    tte_erase_rect_wrapper(HAND_LEVEL_RECT);
     _contained_hands = compute_contained_hand_types();
     hand_type = compute_hand_type(_contained_hands);
 
-    HandValues hand = hand_base_values[hand_type];
+    const HandRunState* hand = hand_level_get(hand_type);
 
-    chips = hand.chips;
-    mult = hand.mult;
+    chips = hand->chips;
+    mult = hand->mult;
 
-    print_hand_type(hand.display_name);
+    print_hand_type(hand_level_get_display_name(hand_type));
+    if (hand->level > 0)
+    {
+        tte_printf(
+            "#{P:%d,%d; cx:0x%X000}Lv.%d",
+            HAND_LEVEL_RECT.left,
+            HAND_LEVEL_RECT.top,
+            TTE_YELLOW_PB,
+            hand->level
+        );
+    }
     display_chips();
     display_mult();
+}
+
+static bool card_object_is_blind_debuffed(const CardObject* card_object)
+{
+    return card_object != NULL && blind_card_is_debuffed(current_blind, card_object->card);
+}
+
+static u32 apply_card_scored_modifier_effects(CardObject* card_object)
+{
+    if (card_object == NULL || !card_has_scored_modifier_effect(card_object->card))
+    {
+        return 0;
+    }
+
+    CardModifierEffect effect = card_get_scored_modifier_effect(card_object->card);
+
+    chips = u32_protected_add(chips, effect.chips);
+    mult = u32_protected_add(mult, effect.mult);
+    display_chips();
+    display_mult();
+
+    return effect.chips;
+}
+
+static u32 apply_fixed_xmult(u32 base_value, FIXED xmult)
+{
+    if (base_value == 0 || xmult <= 0)
+    {
+        return 0;
+    }
+
+    uint64_t scaled_value = ((uint64_t)base_value * (uint64_t)xmult) / FIX_ONE;
+    return scaled_value > UINT32_MAX ? UINT32_MAX : (u32)scaled_value;
+}
+
+static int calculate_held_card_round_end_money(void)
+{
+    int round_end_money = 0;
+
+    for (int i = 0; i <= hand_top; i++)
+    {
+        if (hand[i] == NULL || !card_has_round_end_modifier_effect(hand[i]->card))
+        {
+            continue;
+        }
+
+        round_end_money += (int)card_get_round_end_modifier_effect(hand[i]->card).money;
+    }
+
+    return round_end_money;
+}
+
+static PlanetType hand_type_get_debug_planet(enum HandType current_hand_type)
+{
+    enum HandType canonical_hand_type = hand_level_canonical_hand_type(current_hand_type);
+
+    for (int planet = PLANET_PLUTO; planet < PLANET_MAX; planet++)
+    {
+        PlanetType planet_type = (PlanetType)planet;
+        if (planet_get_hand_type(planet_type) == canonical_hand_type)
+        {
+            return planet_type;
+        }
+    }
+
+    return PLANET_MAX;
+}
+
+static bool game_debug_apply_planet_to_selected_hand(void)
+{
+    if (hand_state != HAND_SELECT || hand_selections <= 0 || hand_type == NONE)
+    {
+        return false;
+    }
+
+    PlanetType planet = hand_type_get_debug_planet(hand_type);
+    if (!planet_type_is_valid(planet) || !hand_level_upgrade_for_planet(planet))
+    {
+        return false;
+    }
+
+    play_sfx(SFX_BUTTON, MM_BASE_PITCH_RATE, BUTTON_SFX_VOLUME);
+    set_hand();
+    return true;
+}
+
+static void seed_test_shop_debug_cards(void)
+{
+    if (deck_top < 3)
+    {
+        return;
+    }
+
+    card_set_enhancement(deck[0], CARD_ENHANCEMENT_BONUS);
+    card_set_enhancement(deck[1], CARD_ENHANCEMENT_MULT);
+    card_set_enhancement(deck[2], CARD_ENHANCEMENT_STEEL);
+    card_set_enhancement(deck[3], CARD_ENHANCEMENT_GOLD);
 }
 
 static bool can_discard_hand(void)
@@ -1967,6 +2225,14 @@ static void increment_blind(enum BlindState increment_reason)
             blinds_states[BOSS_BLIND] = BLIND_STATE_UPCOMING; // Set the next blind to upcoming
             break;
     }
+}
+
+static void game_apply_current_blind_round_limits(void)
+{
+    hands = blind_get_hand_limit(current_blind, max_hands);
+    discards = blind_get_discard_limit(current_blind, max_discards);
+    display_hands(hands);
+    display_discards(discards);
 }
 
 static inline void deck_shuffle(void)
@@ -2053,6 +2319,7 @@ static void game_main_menu_on_init(GameVariables* vars)
 {
     affine_background_change_background(AFFINE_BG_MAIN_MENU);
     change_background(BG_MAIN_MENU);
+    selection_x = MAIN_MENU_PLAY_BTN_IDX;
     main_menu_ace = card_object_new(card_new(SPADES, ACE));
     card_object_set_sprite(main_menu_ace, 0); // Set the sprite for the ace of spades
     main_menu_ace->sprite_object->sprite->obj->attr0 |=
@@ -2062,6 +2329,23 @@ static void game_main_menu_on_init(GameVariables* vars)
     main_menu_ace->sprite_object->ty = int2fx(MAIN_MENU_ACE_T.y);
     main_menu_ace->sprite_object->y = main_menu_ace->sprite_object->ty;
     main_menu_ace->sprite_object->tscale = float2fx(0.8f);
+}
+
+static void game_main_menu_draw_test_options(void)
+{
+    tte_erase_rect_wrapper(MAIN_MENU_TEST_OPTIONS_RECT);
+    tte_printf(
+        "#{P:%d,%d; cx:0x%X000}Run",
+        MAIN_MENU_TEST_OPTIONS_RECT.left,
+        MAIN_MENU_TEST_OPTIONS_RECT.top,
+        selection_x == MAIN_MENU_PLAY_BTN_IDX ? TTE_YELLOW_PB : TTE_WHITE_PB
+    );
+    tte_printf(
+        "#{P:%d,%d; cx:0x%X000}Shop",
+        MAIN_MENU_TEST_OPTIONS_RECT.left + 64,
+        MAIN_MENU_TEST_OPTIONS_RECT.top,
+        selection_x == MAIN_MENU_TEST_SHOP_BTN_IDX ? TTE_YELLOW_PB : TTE_WHITE_PB
+    );
 }
 
 static void game_over_init(void)
@@ -2113,6 +2397,7 @@ static void game_playing_execute_discard(void)
     hand_state = HAND_DISCARD;
     display_discards(--discards);
     set_hand();
+    score_all_jokers_for_event(JOKER_EVENT_ON_HAND_DISCARDED);
 }
 
 static void game_playing_sort_by_rank_on_pressed(void)
@@ -2309,6 +2594,10 @@ static void game_playing_hand_row_on_key_transit(
     else if (key_hit(DISCARD_HAND_KEY))
     {
         game_playing_execute_discard();
+    }
+    else if (key_hit(PAUSE_GAME))
+    {
+        game_debug_apply_planet_to_selected_hand();
     }
 }
 
@@ -2757,6 +3046,15 @@ static bool check_and_score_joker_for_event(
     return false;
 }
 
+static void score_all_jokers_for_event(enum JokerEvent joker_event)
+{
+    ListItr itr = list_itr_create(&_owned_jokers_list);
+
+    while (check_and_score_joker_for_event(&itr, NULL, joker_event))
+    {
+    }
+}
+
 static inline bool game_round_is_over(void)
 {
     return hands == 0 || score >= blind_get_requirement(current_blind, ante);
@@ -2893,6 +3191,7 @@ static inline bool play_scoring_cards_update(void)
 
         if (card_object_is_selected(scored_card_object))
         {
+            bool debuffed = card_object_is_blind_debuffed(scored_card_object);
             // Offset of 1 tile to keep the text on the card
             tte_set_pos(
                 fx2int(scored_card_object->sprite_object->x) + TILE_SIZE,
@@ -2902,23 +3201,27 @@ static inline bool play_scoring_cards_update(void)
             // Set text color to blue from background memory
             tte_set_special(TTE_BLUE_PB * TTE_SPECIAL_PB_MULT_OFFSET);
 
-            u8 card_value = card_get_value(scored_card_object->card);
+            u32 displayed_card_score = 0;
+            if (!debuffed)
+            {
+                u8 card_value = card_get_value(scored_card_object->card);
+                chips = u32_protected_add(chips, card_value);
+                displayed_card_score = card_value + apply_card_scored_modifier_effects(scored_card_object);
+            }
 
             // Write the score to a character buffer variable
             char score_buffer[INT_MAX_DIGITS + 2]; // for '+' and null terminator
-            snprintf(score_buffer, sizeof(score_buffer), "+%hhu", card_value);
+            snprintf(score_buffer, sizeof(score_buffer), "+%lu", displayed_card_score);
             tte_write(score_buffer);
 
             card_object_shake(scored_card_object, SFX_CHIPS_CARD);
-
-            // Relocated card scoring logic here
-            chips = u32_protected_add(chips, card_value);
             display_chips();
-
-            // Allow Joker scoring
-            _joker_scored_itr = list_itr_create(&_owned_jokers_list);
-            _joker_card_scored_end_itr = list_itr_create(&_owned_jokers_list);
         }
+
+        // Debuffed cards still form hands, but they score no card effects and skip
+        // card-scored Joker events for this first boss-blind implementation.
+        _joker_scored_itr = list_itr_create(&_owned_jokers_list);
+        _joker_card_scored_end_itr = list_itr_create(&_owned_jokers_list);
 
         play_state = PLAY_SCORING_CARD_JOKERS;
         return true;
@@ -2934,6 +3237,13 @@ static inline bool play_scoring_card_jokers_update(void)
     if (timer % FRAMES(30) == 0 && timer > FRAMES(40))
     {
         tte_erase_rect_wrapper(PLAYED_CARDS_SCORES_RECT);
+
+        if (card_object_is_blind_debuffed(played[scored_card_index]))
+        {
+            scored_card_index++;
+            play_state = PLAY_SCORING_CARDS;
+            return false;
+        }
 
         // since we sought the next scoring card index in the previous state,
         // scored_card_index is guaranteed to be a scoring card
@@ -2983,13 +3293,30 @@ static inline bool play_scoring_held_cards_update(int played_idx)
         // Go through all held cards and see if they activate Jokers
         for (; scored_card_index >= 0; scored_card_index--)
         {
+            CardObject* held_card = hand[scored_card_index];
+            if (held_card != NULL && card_has_held_in_hand_modifier_effect(held_card->card))
+            {
+                CardModifierEffect effect = card_get_held_in_hand_modifier_effect(held_card->card);
+                if (effect.xmult > 0)
+                {
+                    mult = apply_fixed_xmult(mult, effect.xmult);
+
+                    tte_set_pos(fx2int(held_card->sprite_object->x) + TILE_SIZE, HELD_CARD_TEXT_Y);
+                    tte_set_special(TTE_RED_PB * TTE_SPECIAL_PB_MULT_OFFSET);
+                    tte_write("X1.5");
+
+                    card_object_shake(held_card, SFX_XMULT);
+                    display_mult();
+                }
+            }
+
             if (check_and_score_joker_for_event(
                     &_joker_scored_itr,
-                    hand[scored_card_index],
+                    held_card,
                     JOKER_EVENT_ON_CARD_HELD
                 ))
             {
-                card_object_shake(hand[scored_card_index], SFX_CARD_SELECT);
+                card_object_shake(held_card, SFX_CARD_SELECT);
                 return true;
             }
             _joker_scored_itr = list_itr_create(&_owned_jokers_list);
@@ -3273,7 +3600,7 @@ static inline void game_playing_discarded_cards_loop(void)
 {
     // Discarded cards loop (mainly for shuffling)
     if (hand_get_size() == 0 && hand_state == HAND_SHUFFLING && discard_top >= -1 &&
-        timer > FRAMES(10))
+        timer > FRAMES(UNDISCARD_START_WAIT))
     {
         // Change the background to the round end background. This is how it works in Balatro, so
         // I'm doing it this way too.
@@ -3301,7 +3628,10 @@ static inline void game_playing_discarded_cards_loop(void)
         }
         else
         {
-            card_object_update(discarded_card_object);
+            for (int i = 0; i < UNDISCARD_UPDATES_PER_FRAME; i++)
+            {
+                card_object_update(discarded_card_object);
+            }
 
             if (discarded_card_object->sprite_object->y >= discarded_card_object->sprite_object->ty)
             {
@@ -3603,6 +3933,7 @@ static void game_round_end_on_exit(GameVariables* vars)
     blind_reward = 0;
     hand_reward = 0;
     interest_reward = 0;
+    gold_card_reward = 0;
     sprite_destroy(&playing_blind_token);
     sprite_destroy(&round_end_blind_token);
     // TODO: Reuse sprites for blind selection?
@@ -3630,6 +3961,8 @@ static void game_round_end_start()
         timer = TM_ZERO;                                      // Reset the timer
         blind_reward = blind_get_reward(current_blind);
         hand_reward = hands;
+        gold_card_reward = calculate_held_card_round_end_money();
+        score_all_jokers_for_event(JOKER_EVENT_ON_ROUND_END);
         interest_reward = calculate_interest_reward();
         interest_to_count = interest_reward;
         interest_start_time = UNDEFINED;
@@ -3906,7 +4239,8 @@ static void game_round_end_display_rewards()
 static inline void game_round_end_cashout(void)
 {
     // Reward the player
-    money += hands + blind_get_reward(current_blind) + calculate_interest_reward();
+    money += hands + blind_get_reward(current_blind) + calculate_interest_reward() +
+             gold_card_reward;
     display_money();
 
     hands = max_hands;          // Reset the hands to the maximum
@@ -3925,7 +4259,8 @@ static void game_round_end_display_cashout()
         // Put the "cash out" button onto the round end panel
         main_bg_se_copy_expand_3x3_rect(CASHOUT_DEST_RECT, CASHOUT_SRC_3X3_RECT_POS);
 
-        int cashout_amount = hands + blind_get_reward(current_blind) + calculate_interest_reward();
+        int cashout_amount =
+            hands + blind_get_reward(current_blind) + calculate_interest_reward() + gold_card_reward;
 
         bool omit_space = cashout_amount >= 10;
         tte_printf(
@@ -4078,13 +4413,32 @@ static void show_joker_info(JokerObject* joker_object)
     draw_joker_info_background();
     tte_erase_rect_wrapper(JOKER_INFO_TEXT_RECT);
     tte_printf(
-        "#{P:0,128; cx:0x%X000}%s\n%s\n%s",
+        "#{P:0,128; cx:0x%X000}%s (%s)\n%s\n%s",
         TTE_BLACK_PB,
         joker_get_display_name(joker_id),
+        joker_get_rarity_name(joker_object->joker->rarity),
         joker_get_effect_line_1(joker_id),
         joker_get_effect_line_2(joker_id)
     );
     joker_info_visible = true;
+}
+
+static void shop_items_clear(bool return_to_pool)
+{
+    ListItr itr = list_itr_create(&_shop_items_list);
+    ShopItem* shop_item;
+
+    while ((shop_item = list_itr_next(&itr)))
+    {
+        if (return_to_pool)
+        {
+            shop_item_return_to_pool(shop_item);
+        }
+        shop_item_destroy(&shop_item);
+    }
+
+    list_clear(&_shop_items_list);
+    _shop_items_list = list_create();
 }
 
 static inline int game_shop_get_rand_available_joker_id(void)
@@ -4131,8 +4485,7 @@ static void game_shop_create_items(void)
     if (no_avail_jokers())
         return;
 
-    list_clear(&_shop_jokers_list);
-    _shop_jokers_list = list_create();
+    shop_items_clear(false);
 
     for (int i = 0; i < MAX_SHOP_JOKERS; i++)
     {
@@ -4161,22 +4514,28 @@ static void game_shop_create_items(void)
 
         set_shop_joker_avail(joker_id, false);
 
-        JokerObject* joker_object = joker_object_new(joker_new(joker_id));
+        ShopItem* shop_item = shop_item_new_joker(joker_id);
+        SpriteObject* sprite_object = shop_item_get_sprite_object(shop_item);
+        if (shop_item == NULL || sprite_object == NULL)
+        {
+            shop_item_destroy(&shop_item);
+            break;
+        }
 
-        joker_object->sprite_object->x = int2fx(120 + i * CARD_SPRITE_SIZE);
-        joker_object->sprite_object->y = int2fx(160);
-        joker_object->sprite_object->tx = joker_object->sprite_object->x;
-        joker_object->sprite_object->ty = int2fx(ITEM_SHOP_Y);
+        sprite_object->x = int2fx(120 + i * CARD_SPRITE_SIZE);
+        sprite_object->y = int2fx(160);
+        sprite_object->tx = sprite_object->x;
+        sprite_object->ty = int2fx(ITEM_SHOP_Y);
 
-        print_price_under_sprite_object(joker_object->sprite_object, joker_object->joker->value);
+        print_price_under_sprite_object(sprite_object, shop_item->price);
 
         sprite_position(
-            joker_object_get_sprite(joker_object),
-            fx2int(joker_object->sprite_object->x),
-            fx2int(joker_object->sprite_object->y)
+            sprite_object_get_sprite(sprite_object),
+            fx2int(sprite_object->x),
+            fx2int(sprite_object->y)
         );
 
-        list_push_back(&_shop_jokers_list, joker_object);
+        list_push_back(&_shop_items_list, shop_item);
     }
 }
 
@@ -4360,7 +4719,7 @@ static void jokers_sel_row_on_key_transit(SelectionGrid* selection_grid, Selecti
 static int shop_top_row_get_size(void)
 {
     // + 1 to account for next round button
-    return list_get_len(&_shop_jokers_list) + 1;
+    return list_get_len(&_shop_items_list) + 1;
 }
 
 static inline void add_to_held_jokers(JokerObject* joker_object)
@@ -4371,29 +4730,37 @@ static inline void add_to_held_jokers(JokerObject* joker_object)
 
 static inline void game_shop_buy_joker(int shop_joker_idx)
 {
-    JokerObject* joker_object = (JokerObject*)list_get_at_idx(&_shop_jokers_list, shop_joker_idx);
+    ShopItem* shop_item = (ShopItem*)list_get_at_idx(&_shop_items_list, shop_joker_idx);
+    if (shop_item == NULL || shop_item->type != SHOP_ITEM_JOKER)
+    {
+        return;
+    }
 
-    money -= joker_object->joker->value; // Deduct the money spent on the joker
+    JokerObject* joker_object = shop_item->joker_object;
+
+    money -= shop_item->price;           // Deduct the money spent on the joker
     display_money();                     // Update the money display
     erase_price_under_sprite_object(joker_object->sprite_object);
     sprite_object_set_focus(joker_object->sprite_object, false);
     add_to_held_jokers(joker_object);
-    list_remove_at_idx(&_shop_jokers_list, shop_joker_idx); // Remove the joker from the shop
+    shop_item->joker_object = NULL;
+    shop_item->sold = true;
+    list_remove_at_idx(&_shop_items_list, shop_joker_idx); // Remove the item from the shop
+    shop_item_destroy(&shop_item);
 }
 
 static void shop_top_row_on_key_transit(SelectionGrid* selection_grid, Selection* selection)
 {
-    JokerObject* selected_joker_object = NULL;
+    ShopItem* selected_shop_item = NULL;
 
     if (selection->x > NEXT_ROUND_BTN_SEL_X)
     {
-        selected_joker_object =
-            (JokerObject*)list_get_at_idx(&_shop_jokers_list, selection->x - 1);
+        selected_shop_item = (ShopItem*)list_get_at_idx(&_shop_items_list, selection->x - 1);
     }
 
     if (key_hit(JOKER_INFO_KEY))
     {
-        show_joker_info(selected_joker_object);
+        shop_item_show_info(selected_shop_item);
     }
     else if (key_released(JOKER_INFO_KEY))
     {
@@ -4427,9 +4794,10 @@ static void shop_top_row_on_key_transit(SelectionGrid* selection_grid, Selection
     else
     {
         int shop_joker_idx = selection->x - 1; // - 1 to account for next round button
-        JokerObject* joker_object = selected_joker_object;
+        ShopItem* shop_item = selected_shop_item;
+        JokerObject* joker_object = shop_item ? shop_item->joker_object : NULL;
         if (joker_object == NULL || list_get_len(&_owned_jokers_list) >= MAX_JOKERS_HELD_SIZE ||
-            money < joker_object->joker->value)
+            money < shop_item->price)
         {
             return;
         }
@@ -4472,8 +4840,12 @@ static bool shop_top_row_on_selection_changed(
         else
         {
             int idx = prev_selection->x - 1; // -1 to account for next round button
-            JokerObject* joker_object = (JokerObject*)list_get_at_idx(&_shop_jokers_list, idx);
-            sprite_object_set_focus(joker_object->sprite_object, false);
+            ShopItem* shop_item = (ShopItem*)list_get_at_idx(&_shop_items_list, idx);
+            SpriteObject* sprite_object = shop_item_get_sprite_object(shop_item);
+            if (sprite_object != NULL)
+            {
+                sprite_object_set_focus(sprite_object, false);
+            }
         }
     }
 
@@ -4487,11 +4859,15 @@ static bool shop_top_row_on_selection_changed(
         else
         {
             int idx = new_selection->x - 1; // -1 to account for next round button
-            JokerObject* joker_object = (JokerObject*)list_get_at_idx(&_shop_jokers_list, idx);
-            sprite_object_set_focus(joker_object->sprite_object, true);
+            ShopItem* shop_item = (ShopItem*)list_get_at_idx(&_shop_items_list, idx);
+            SpriteObject* sprite_object = shop_item_get_sprite_object(shop_item);
+            if (sprite_object != NULL)
+            {
+                sprite_object_set_focus(sprite_object, true);
+            }
             if (key_is_down(JOKER_INFO_KEY))
             {
-                show_joker_info(joker_object);
+                shop_item_show_info(shop_item);
             }
         }
     }
@@ -4523,8 +4899,12 @@ static bool shop_reroll_row_on_selection_changed(
         if (new_selection->x != NEXT_ROUND_BTN_SEL_X)
         {
             int idx = new_selection->x - 1;
-            JokerObject* joker_object = (JokerObject*)list_get_at_idx(&_shop_jokers_list, idx);
-            sprite_object_set_focus(joker_object->sprite_object, true);
+            ShopItem* shop_item = (ShopItem*)list_get_at_idx(&_shop_items_list, idx);
+            SpriteObject* sprite_object = shop_item_get_sprite_object(shop_item);
+            if (sprite_object != NULL)
+            {
+                sprite_object_set_focus(sprite_object, true);
+            }
         }
     }
     else if (row_idx == new_selection->y)
@@ -4540,34 +4920,26 @@ static inline void game_shop_reroll(int* reroll_cost)
     money -= *reroll_cost;
     display_money(); // Update the money display
 
-    ListItr itr = list_itr_create(&_shop_jokers_list);
-    JokerObject* joker_object;
-
-    while ((joker_object = list_itr_next(&itr)))
-    {
-        if (joker_object != NULL)
-        {
-            set_shop_joker_avail(joker_object->joker->id, true);
-            joker_object_destroy(&joker_object); // Destroy the joker object if it exists
-        }
-    }
-
-    list_clear(&_shop_jokers_list);
-    _shop_jokers_list = list_create();
+    shop_items_clear(true);
 
     game_shop_create_items();
 
-    itr = list_itr_create(&_shop_jokers_list);
+    ListItr itr = list_itr_create(&_shop_items_list);
+    ShopItem* shop_item;
 
-    while ((joker_object = list_itr_next(&itr)))
+    while ((shop_item = list_itr_next(&itr)))
     {
-        if (joker_object != NULL)
+        SpriteObject* sprite_object = shop_item_get_sprite_object(shop_item);
+        if (sprite_object != NULL)
         {
             // Set the y position to the target position
-            joker_object->sprite_object->y = joker_object->sprite_object->ty;
+            sprite_object->y = sprite_object->ty;
 
             // Give the joker a little wiggle animation
-            joker_object_shake(joker_object, UNDEFINED);
+            if (shop_item->type == SHOP_ITEM_JOKER && shop_item->joker_object != NULL)
+            {
+                joker_object_shake(shop_item->joker_object, UNDEFINED);
+            }
         }
     }
 
@@ -4633,13 +5005,14 @@ static void game_shop_outro()
     {
         tte_erase_rect_wrapper(SHOP_PRICES_TEXT_RECT); // Erase the shop prices text
 
-        ListItr itr = list_itr_create(&_shop_jokers_list);
-        JokerObject* joker_object;
-        while ((joker_object = list_itr_next(&itr)))
+        ListItr itr = list_itr_create(&_shop_items_list);
+        ShopItem* shop_item;
+        while ((shop_item = list_itr_next(&itr)))
         {
-            if (joker_object != NULL)
+            SpriteObject* sprite_object = shop_item_get_sprite_object(shop_item);
+            if (sprite_object != NULL)
             {
-                joker_object->sprite_object->ty = int2fx(160);
+                sprite_object->ty = int2fx(160);
             }
         }
 
@@ -4690,15 +5063,16 @@ static void game_shop_on_update(GameVariables* vars)
 {
     change_background(BG_SHOP);
 
-    if (!list_is_empty(&_shop_jokers_list))
+    if (!list_is_empty(&_shop_items_list))
     {
-        ListItr itr = list_itr_create(&_shop_jokers_list);
-        JokerObject* joker_object;
-        while ((joker_object = list_itr_next(&itr)))
+        ListItr itr = list_itr_create(&_shop_items_list);
+        ShopItem* shop_item;
+        while ((shop_item = list_itr_next(&itr)))
         {
-            if (joker_object != NULL)
+            if (shop_item != NULL && shop_item->type == SHOP_ITEM_JOKER &&
+                shop_item->joker_object != NULL)
             {
-                joker_object_update(joker_object);
+                joker_object_update(shop_item->joker_object);
             }
         }
     }
@@ -4721,20 +5095,7 @@ static void game_shop_on_update(GameVariables* vars)
 
 static void game_shop_on_exit(GameVariables* vars)
 {
-    ListItr itr = list_itr_create(&_shop_jokers_list);
-    JokerObject* joker_object;
-
-    while ((joker_object = list_itr_next(&itr)))
-    {
-        if (joker_object != NULL)
-        {
-            // Make the joker available back to shop
-            set_shop_joker_avail(joker_object->joker->id, true);
-        }
-        joker_object_destroy(&joker_object); // Destroy the joker objects
-    }
-
-    list_clear(&_shop_jokers_list);
+    shop_items_clear(true);
 
     increment_blind(BLIND_STATE_DEFEATED); // TODO: Move to game_round_end()?
 }
@@ -4921,6 +5282,8 @@ static void game_blind_select_handle_input()
             timer = TM_ZERO;
             ++round;
             display_round();
+            game_apply_current_blind_round_limits();
+            score_all_jokers_for_event(JOKER_EVENT_ON_BLIND_SELECTED);
         }
         else if (current_blind <= BLIND_TYPE_BIG)
         {
@@ -5042,20 +5405,25 @@ static void game_blind_select_on_exit(GameVariables* vars)
     background = UNDEFINED;
 }
 
-static inline void game_start(void)
+static inline void game_start(enum GameState first_state)
 {
     set_seed(rng_seed);
     // set_seed(9); // 9 is a full house
 
     affine_background_change_background(AFFINE_BG_GAME);
+    tte_erase_rect_wrapper(MAIN_MENU_TEST_OPTIONS_RECT);
 
     // Normally I would just cache these and hide/unhide but I didn't feel like dealing with
     // defining a layer for it
-    card_destroy(&main_menu_ace->card);
-    card_object_destroy(&main_menu_ace);
+    if (main_menu_ace != NULL)
+    {
+        card_destroy(&main_menu_ace->card);
+        card_object_destroy(&main_menu_ace);
+    }
 
     hands = max_hands;
     discards = max_discards;
+    money = (first_state == GAME_STATE_SHOP) ? TEST_SHOP_STARTING_MONEY : STARTING_MONEY;
 
     // Fill the deck with all the cards. Later on this can be replaced with a more dynamic system
     // that allows for different decks and card types.
@@ -5066,6 +5434,11 @@ static inline void game_start(void)
             Card* card = card_new(suit, rank);
             deck_push(card);
         }
+    }
+
+    if (first_state == GAME_STATE_SHOP)
+    {
+        seed_test_shop_debug_cards();
     }
 
     change_background(BG_BLIND_SELECT);
@@ -5102,7 +5475,7 @@ static inline void game_start(void)
         MAX_ANTE
     ); // Ante
 
-    game_change_state(GAME_STATE_BLIND_SELECT);
+    game_change_state(first_state);
 }
 
 static void game_main_menu_on_update(GameVariables* vars)
@@ -5121,20 +5494,22 @@ static void game_main_menu_on_update(GameVariables* vars)
         rng_seed *= 2;
     }
 
-    if (key_hit(KEY_LEFT))
+    if (key_hit(KEY_LEFT) || key_hit(KEY_UP))
     {
         if (selection_x > 0)
         {
             selection_x--;
         }
     }
-    else if (key_hit(KEY_RIGHT))
+    else if (key_hit(KEY_RIGHT) || key_hit(KEY_DOWN))
     {
         if (selection_x < MAIN_MENU_IMPLEMENTED_BUTTONS - 1)
         {
             selection_x++;
         }
     }
+
+    game_main_menu_draw_test_options();
 
     if (selection_x == MAIN_MENU_PLAY_BTN_IDX)
     {
@@ -5143,7 +5518,21 @@ static void game_main_menu_on_update(GameVariables* vars)
         if (key_hit(SELECT_CARD))
         {
             play_sfx(SFX_BUTTON, MM_BASE_PITCH_RATE, BUTTON_SFX_VOLUME);
-            game_start();
+            game_start(GAME_STATE_BLIND_SELECT);
+        }
+    }
+    else if (selection_x == MAIN_MENU_TEST_SHOP_BTN_IDX)
+    {
+        memcpy16(
+            &pal_bg_mem[MAIN_MENU_PLAY_BUTTON_OUTLINE_PID],
+            &pal_bg_mem[MAIN_MENU_PLAY_BUTTON_MAIN_COLOR_PID],
+            1
+        );
+
+        if (key_hit(SELECT_CARD))
+        {
+            play_sfx(SFX_BUTTON, MM_BASE_PITCH_RATE, BUTTON_SFX_VOLUME);
+            game_start(GAME_STATE_SHOP);
         }
     }
     else
@@ -5215,7 +5604,7 @@ static void game_over_on_exit(GameVariables* vars)
     list_clear(&_owned_jokers_list);
     list_clear(&_discarded_jokers_list);
     list_clear(&_expired_jokers_list);
-    list_clear(&_shop_jokers_list);
+    shop_items_clear(false);
 
     game_init();
 

@@ -17,7 +17,11 @@ void get_hand_distribution(u8 ranks_out[NUM_RANKS], u8 suits_out[NUM_SUITS])
         if (cards[i] && card_object_is_selected(cards[i]))
         {
             ranks_out[cards[i]->card->rank]++;
-            suits_out[cards[i]->card->suit]++;
+            for (int suit = 0; suit < NUM_SUITS; suit++)
+            {
+                if (card_has_suit_for_scoring(cards[i]->card, suit))
+                    suits_out[suit]++;
+            }
         }
     }
 }
@@ -40,7 +44,11 @@ void get_played_distribution(u8 ranks_out[NUM_RANKS], u8 suits_out[NUM_SUITS])
         if (!played[i])
             continue;
         ranks_out[played[i]->card->rank]++;
-        suits_out[played[i]->card->suit]++;
+        for (int suit = 0; suit < NUM_SUITS; suit++)
+        {
+            if (card_has_suit_for_scoring(played[i]->card, suit))
+                suits_out[suit]++;
+        }
     }
 }
 
@@ -241,7 +249,11 @@ int find_flush_in_played_cards(CardObject** played, int top, int min_len, bool* 
     {
         if (played[i] && played[i]->card)
         {
-            suit_counts[played[i]->card->suit]++;
+            for (int suit = 0; suit < NUM_SUITS; suit++)
+            {
+                if (card_has_suit_for_scoring(played[i]->card, suit))
+                    suit_counts[suit]++;
+            }
         }
     }
 
@@ -260,7 +272,7 @@ int find_flush_in_played_cards(CardObject** played, int top, int min_len, bool* 
     {
         for (int i = 0; i <= top; i++)
         {
-            if (played[i] && played[i]->card && played[i]->card->suit == best_suit)
+            if (played[i] && card_has_suit_for_scoring(played[i]->card, best_suit))
             {
                 out_selection[i] = true;
             }

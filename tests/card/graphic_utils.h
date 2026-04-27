@@ -1,0 +1,3 @@
+#ifndef TEST_GRAPHIC_UTILS_H
+#define TEST_GRAPHIC_UTILS_H
+#endif

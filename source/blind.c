@@ -1,6 +1,27 @@
 #include "blind.h"
 
+#ifdef BLIND_HOST_TEST
+#include "card.h"
+
+#include <stddef.h>
+#include <stdint.h>
+
+#ifndef FIX_ONE
+#define FIX_ONE 256
+#endif
+
+static inline FIXED fxmul(FIXED lhs, FIXED rhs)
+{
+    return (FIXED)(((int64_t)lhs * rhs) / FIX_ONE);
+}
+
+static inline int fx2int(FIXED value)
+{
+    return (int)(value / FIX_ONE);
+}
+#else
 #include "blind_gfx.h"
+#include "card.h"
 #include "graphic_utils.h"
 #include "list.h"
 #include "stdbool.h"
@@ -8,7 +29,9 @@
 
 #include <stdlib.h>
 #include <tonc.h>
+#endif
 
+#ifndef BLIND_HOST_TEST
 static const unsigned int* blind_gfxTiles[] = {
 #define DEF_BLIND_GFX(idx) blind_gfx##idx##Tiles,
 #include "../include/def_blind_gfx_table.h"
@@ -20,51 +43,90 @@ static const unsigned short* blind_gfxPal[] = {
 #include "../include/def_blind_gfx_table.h"
 #undef DEF_BLIND_GFX
 };
+#endif
 
+#ifndef BLIND_HOST_TEST
 // Bitfields storing blinds we have yet to beat during the current run
 static List unbeaten_boss_blinds;
 static List unbeaten_showdown_blinds;
+#endif
 
 // Maps the ante number to the base blind requirement for that ante.
 // The game starts at ante 1 which is at index 1 for base requirement 300.
 // Ante 0 is also there in case it is ever reached.
 static const u32 ante_lut[] = {100, 300, 800, 2000, 5000, 11000, 20000, 35000, 50000};
 
+#define BLIND_NO_EFFECT           {BLIND_EFFECT_NONE, 0, 0}
+#define BLIND_SCORE_MULT(mult)    {BLIND_EFFECT_SCORE_MULT, (mult), 0}
+#define BLIND_DISABLE_DISCARDS    {BLIND_EFFECT_DISABLE_DISCARDS, 0, 0}
+#define BLIND_ONE_HAND            {BLIND_EFFECT_ONE_HAND, 1, 0}
+#define BLIND_DEBUFF_SUIT(suit)   {BLIND_EFFECT_DEBUFF_SUIT, (suit), 0}
+
 // clang-format off
 static Blind _blind_type_map[BLIND_TYPE_MAX] = {
-    {BLIND_TYPE_SMALL,   FIX_ONE,          3},
-    {BLIND_TYPE_BIG,    (FIX_ONE * 3) / 2, 4},
-    {BLIND_TYPE_HOOK,    FIX_ONE * 2,      5},
-    {BLIND_TYPE_OX,      FIX_ONE * 2,      5},
-    {BLIND_TYPE_HOUSE,   FIX_ONE * 2,      5},
-    {BLIND_TYPE_WALL,    FIX_ONE * 2,      5}, // x4 score requirement will be part of the effect
-    {BLIND_TYPE_WHEEL,   FIX_ONE * 2,      5},
-    {BLIND_TYPE_ARM,     FIX_ONE * 2,      5},
-    {BLIND_TYPE_CLUB,    FIX_ONE * 2,      5},
-    {BLIND_TYPE_FISH,    FIX_ONE * 2,      5},
-    {BLIND_TYPE_PSYCHIC, FIX_ONE * 2,      5},
-    {BLIND_TYPE_GOAD,    FIX_ONE * 2,      5},
-    {BLIND_TYPE_WATER,   FIX_ONE * 2,      5},
-    {BLIND_TYPE_WINDOW,  FIX_ONE * 2,      5},
-    {BLIND_TYPE_MANACLE, FIX_ONE * 2,      5},
-    {BLIND_TYPE_EYE,     FIX_ONE * 2,      5},
-    {BLIND_TYPE_MOUTH,   FIX_ONE * 2,      5},
-    {BLIND_TYPE_PLANT,   FIX_ONE * 2,      5},
-    {BLIND_TYPE_SERPENT, FIX_ONE * 2,      5},
-    {BLIND_TYPE_PILLAR,  FIX_ONE * 2,      5},
-    {BLIND_TYPE_NEEDLE,  FIX_ONE * 2,      5}, // Same as the Wall with normal requirement
-    {BLIND_TYPE_HEAD,    FIX_ONE * 2,      5},
-    {BLIND_TYPE_TOOTH,   FIX_ONE * 2,      5},
-    {BLIND_TYPE_FLINT,   FIX_ONE * 2,      5},
-    {BLIND_TYPE_MARK,    FIX_ONE * 2,      5},
-    {BLIND_TYPE_ACORN,   FIX_ONE * 2,      8},
-    {BLIND_TYPE_LEAF,    FIX_ONE * 2,      8},
-    {BLIND_TYPE_VESSEL,  FIX_ONE * 2,      8}, // Same as the Wall with x6 requirement
-    {BLIND_TYPE_HEART,   FIX_ONE * 2,      8},
-    {BLIND_TYPE_BELL,    FIX_ONE * 2,      8}
+    {BLIND_TYPE_SMALL,   FIX_ONE,          3, BLIND_NO_EFFECT},
+    {BLIND_TYPE_BIG,    (FIX_ONE * 3) / 2, 4, BLIND_NO_EFFECT},
+    {BLIND_TYPE_HOOK,    FIX_ONE * 2,      5, BLIND_NO_EFFECT},
+    {BLIND_TYPE_OX,      FIX_ONE * 2,      5, BLIND_NO_EFFECT},
+    {BLIND_TYPE_HOUSE,   FIX_ONE * 2,      5, BLIND_NO_EFFECT},
+    {BLIND_TYPE_WALL,    FIX_ONE * 2,      5, BLIND_SCORE_MULT(FIX_ONE * 2)},
+    {BLIND_TYPE_WHEEL,   FIX_ONE * 2,      5, BLIND_NO_EFFECT},
+    {BLIND_TYPE_ARM,     FIX_ONE * 2,      5, BLIND_NO_EFFECT},
+    {BLIND_TYPE_CLUB,    FIX_ONE * 2,      5, BLIND_DEBUFF_SUIT(CLUBS)},
+    {BLIND_TYPE_FISH,    FIX_ONE * 2,      5, BLIND_NO_EFFECT},
+    {BLIND_TYPE_PSYCHIC, FIX_ONE * 2,      5, BLIND_NO_EFFECT},
+    {BLIND_TYPE_GOAD,    FIX_ONE * 2,      5, BLIND_DEBUFF_SUIT(SPADES)},
+    {BLIND_TYPE_WATER,   FIX_ONE * 2,      5, BLIND_DISABLE_DISCARDS},
+    {BLIND_TYPE_WINDOW,  FIX_ONE * 2,      5, BLIND_DEBUFF_SUIT(DIAMONDS)},
+    {BLIND_TYPE_MANACLE, FIX_ONE * 2,      5, BLIND_NO_EFFECT},
+    {BLIND_TYPE_EYE,     FIX_ONE * 2,      5, BLIND_NO_EFFECT},
+    {BLIND_TYPE_MOUTH,   FIX_ONE * 2,      5, BLIND_NO_EFFECT},
+    {BLIND_TYPE_PLANT,   FIX_ONE * 2,      5, BLIND_NO_EFFECT},
+    {BLIND_TYPE_SERPENT, FIX_ONE * 2,      5, BLIND_NO_EFFECT},
+    {BLIND_TYPE_PILLAR,  FIX_ONE * 2,      5, BLIND_NO_EFFECT},
+    {BLIND_TYPE_NEEDLE,  FIX_ONE * 2,      5, BLIND_ONE_HAND},
+    {BLIND_TYPE_HEAD,    FIX_ONE * 2,      5, BLIND_DEBUFF_SUIT(HEARTS)},
+    {BLIND_TYPE_TOOTH,   FIX_ONE * 2,      5, BLIND_NO_EFFECT},
+    {BLIND_TYPE_FLINT,   FIX_ONE * 2,      5, BLIND_NO_EFFECT},
+    {BLIND_TYPE_MARK,    FIX_ONE * 2,      5, BLIND_NO_EFFECT},
+    {BLIND_TYPE_ACORN,   FIX_ONE * 2,      8, BLIND_NO_EFFECT},
+    {BLIND_TYPE_LEAF,    FIX_ONE * 2,      8, BLIND_NO_EFFECT},
+    {BLIND_TYPE_VESSEL,  FIX_ONE * 2,      8, BLIND_SCORE_MULT(FIX_ONE * 3)},
+    {BLIND_TYPE_HEART,   FIX_ONE * 2,      8, BLIND_NO_EFFECT},
+    {BLIND_TYPE_BELL,    FIX_ONE * 2,      8, BLIND_NO_EFFECT}
 };
 // clang-format on
 
+static const BlindEffect no_blind_effect = BLIND_NO_EFFECT;
+
+static const Blind* get_blind_data(enum BlindType type)
+{
+    if (type < 0 || type >= BLIND_TYPE_MAX)
+    {
+        return NULL;
+    }
+
+    return &_blind_type_map[type];
+}
+
+static bool blind_effect_has_kind(const BlindEffect* effect, BlindEffectKind kind)
+{
+    return effect != NULL && effect->kind == kind;
+}
+
+static FIXED blind_get_score_req_multiplier(const Blind* blind)
+{
+    FIXED multiplier = blind->score_req_multipler;
+
+    if (blind_effect_has_kind(&blind->effect, BLIND_EFFECT_SCORE_MULT))
+    {
+        multiplier = fxmul(multiplier, blind->effect.param0);
+    }
+
+    return multiplier;
+}
+
+#ifndef BLIND_HOST_TEST
 void blind_init()
 {
     // Set up the palette used by normal blind tokens.
@@ -73,21 +135,85 @@ void blind_init()
 
     return;
 }
+#endif
 
 u32 blind_get_requirement(enum BlindType type, int ante)
 {
+    const Blind* blind = get_blind_data(type);
+    if (blind == NULL)
+    {
+        return 0;
+    }
+
     // Ensure ante is within valid range
     if (ante < 0 || ante > MAX_ANTE)
         ante = 0;
 
-    return fx2int(_blind_type_map[type].score_req_multipler * ante_lut[ante]);
+    return fx2int(blind_get_score_req_multiplier(blind) * ante_lut[ante]);
 }
 
 int blind_get_reward(enum BlindType type)
 {
-    return _blind_type_map[type].reward;
+    const Blind* blind = get_blind_data(type);
+    return blind ? blind->reward : 0;
 }
 
+const BlindEffect* blind_get_effect(enum BlindType type)
+{
+    const Blind* blind = get_blind_data(type);
+    return blind ? &blind->effect : &no_blind_effect;
+}
+
+int blind_get_debuffed_suit(enum BlindType type)
+{
+    const BlindEffect* effect = blind_get_effect(type);
+
+    if (!blind_effect_has_kind(effect, BLIND_EFFECT_DEBUFF_SUIT))
+    {
+        return UNDEFINED;
+    }
+
+    return effect->param0;
+}
+
+bool blind_card_is_debuffed(enum BlindType type, const Card* card)
+{
+    int debuffed_suit = blind_get_debuffed_suit(type);
+    if (card == NULL || debuffed_suit == UNDEFINED)
+    {
+        return false;
+    }
+
+    // Suit debuffs use the same scoring-suit helper as flush/joker checks so Wild cards
+    // consistently match every suit-based query.
+    return card_has_suit_for_scoring(card, debuffed_suit);
+}
+
+int blind_get_hand_limit(enum BlindType type, int base_hands)
+{
+    const BlindEffect* effect = blind_get_effect(type);
+
+    if (blind_effect_has_kind(effect, BLIND_EFFECT_ONE_HAND))
+    {
+        return effect->param0;
+    }
+
+    return base_hands;
+}
+
+int blind_get_discard_limit(enum BlindType type, int base_discards)
+{
+    const BlindEffect* effect = blind_get_effect(type);
+
+    if (blind_effect_has_kind(effect, BLIND_EFFECT_DISABLE_DISCARDS))
+    {
+        return 0;
+    }
+
+    return base_discards;
+}
+
+#ifndef BLIND_HOST_TEST
 // Fills the unbeaten boss blinds lists
 // This must be called at the beginning of a run
 void init_unbeaten_blinds_list(bool showdown)
@@ -241,3 +367,4 @@ Sprite* blind_token_new(enum BlindType type, int x, int y, int layer)
 
     return sprite;
 }
+#endif

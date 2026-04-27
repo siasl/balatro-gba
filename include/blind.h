@@ -1,8 +1,27 @@
 #ifndef BLIND_H
 #define BLIND_H
 
+#ifdef BLIND_HOST_TEST
+#include <stdbool.h>
+#include <stdint.h>
+
+typedef int16_t s16;
+typedef int32_t s32;
+typedef uint16_t u16;
+typedef uint32_t u32;
+typedef int32_t FIXED;
+
+typedef struct Card Card;
+typedef struct Sprite Sprite;
+
+#define UNDEFINED          -1
+#define MAX_HAND_SIZE      16
+#define MAX_SELECTION_SIZE 5
+#define TILE_SIZE          32
+#else
 #include "game.h"
 #include "sprite.h"
+#endif
 
 // The GBA's max uint value is around 4 billion, so we're going to not add endless mode for
 // simplicity's sake
@@ -93,11 +112,28 @@ enum BlindState
     BLIND_STATE_MAX,
 };
 
+typedef enum BlindEffectKind
+{
+    BLIND_EFFECT_NONE,
+    BLIND_EFFECT_SCORE_MULT,
+    BLIND_EFFECT_DISABLE_DISCARDS,
+    BLIND_EFFECT_ONE_HAND,
+    BLIND_EFFECT_DEBUFF_SUIT,
+} BlindEffectKind;
+
+typedef struct
+{
+    BlindEffectKind kind;
+    s16 param0;
+    s16 param1;
+} BlindEffect;
+
 typedef struct
 {
     enum BlindType type;
     FIXED score_req_multipler;
     s32 reward;
+    BlindEffect effect;
 } Blind;
 
 void blind_init();
@@ -106,6 +142,11 @@ void blind_set_boss_graphics(const unsigned int* tiles, const u16* palette);
 
 u32 blind_get_requirement(enum BlindType type, int ante);
 int blind_get_reward(enum BlindType type);
+const BlindEffect* blind_get_effect(enum BlindType type);
+int blind_get_debuffed_suit(enum BlindType type);
+bool blind_card_is_debuffed(enum BlindType type, const Card* card);
+int blind_get_hand_limit(enum BlindType type, int base_hands);
+int blind_get_discard_limit(enum BlindType type, int base_discards);
 u16 blind_get_color(enum BlindType type, enum BlindColorIndex index);
 
 void init_unbeaten_blinds_list(bool showdown);

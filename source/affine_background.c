@@ -17,6 +17,8 @@ static BG_AFFINE _bgaff_arr[SCREEN_HEIGHT + 1];
 static AFF_SRC_EX _asx = {0};
 static enum AffineBackgroundID _background = AFFINE_BG_MAIN_MENU;
 static uint _timer = 0;
+// Future settings/reduced-motion work can flip this to false to restore the cheap solid backdrop.
+static bool _motion_enabled = true;
 
 void affine_background_init()
 {
@@ -40,7 +42,7 @@ IWRAM_CODE void affine_background_hblank()
 
 void affine_background_update()
 {
-    if (_background == AFFINE_BG_GAME)
+    if (_background == AFFINE_BG_GAME && !_motion_enabled)
     {
         return;
     }
@@ -70,7 +72,7 @@ void affine_background_update()
 
 void affine_background_set_color(COLOR color)
 {
-    if (_background == AFFINE_BG_GAME)
+    if (_background == AFFINE_BG_GAME && !_motion_enabled)
     {
         pal_bg_mem[AFFINE_BG_PB] = SOLID_GAME_BG_COLOR;
         return;
@@ -86,7 +88,7 @@ void affine_background_set_color(COLOR color)
 
 void affine_background_load_palette(const u16* src)
 {
-    if (_background == AFFINE_BG_GAME)
+    if (_background == AFFINE_BG_GAME && !_motion_enabled)
     {
         pal_bg_mem[AFFINE_BG_PB] = SOLID_GAME_BG_COLOR;
         return;
@@ -120,7 +122,21 @@ void affine_background_change_background(enum AffineBackgroundID new_bg)
             REG_BG2CNT |= BG_AFF_32x32;
             REG_IE &= ~IRQ_HBLANK; // Disable HBLANK
 
-            s_affine_background_load_solid_game_bg();
+            if (_motion_enabled)
+            {
+                memcpy32_tile8_with_palette_offset(
+                    (u32*)&tile8_mem[AFFINE_BG_CBB],
+                    (const u32*)affine_background_gfxTiles,
+                    affine_background_gfxTilesLen / 4,
+                    AFFINE_BG_PB
+                );
+                GRIT_CPY(&se_mem[AFFINE_BG_SBB], affine_background_gfxMap);
+                affine_background_load_palette(affine_background_gfxPal);
+            }
+            else
+            {
+                s_affine_background_load_solid_game_bg();
+            }
             break;
     }
 }

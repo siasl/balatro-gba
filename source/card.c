@@ -19,6 +19,16 @@ const static u16 _card_sprite_lut[NUM_SUITS][NUM_RANKS] = {
     {624, 640, 656, 672, 688, 704, 720, 736, 752, 768, 784, 800, 816}
 };
 
+static CardModifierEffect card_modifier_effect_none(void)
+{
+    return (CardModifierEffect){
+        .chips = 0,
+        .mult = 0,
+        .xmult = 0,
+        .money = 0,
+    };
+}
+
 void card_init()
 {
     GRIT_CPY(&pal_obj_mem[CARD_PB], deck_gfxPal);
@@ -31,6 +41,9 @@ Card* card_new(u8 suit, u8 rank)
 
     card->suit = suit;
     card->rank = rank;
+    card->enhancement = CARD_ENHANCEMENT_NONE;
+    card->edition = CARD_EDITION_NONE;
+    card->seal = CARD_SEAL_NONE;
 
     return card;
 }
@@ -57,6 +70,109 @@ u8 card_get_value(Card* card)
     }
 
     return 0; // Should never reach here, but just in case
+}
+
+void card_set_enhancement(Card* card, CardEnhancement enhancement)
+{
+    if (card == NULL)
+        return;
+    card->enhancement = enhancement;
+}
+
+void card_set_edition(Card* card, CardEdition edition)
+{
+    if (card == NULL)
+        return;
+    card->edition = edition;
+}
+
+void card_set_seal(Card* card, CardSeal seal)
+{
+    if (card == NULL)
+        return;
+    card->seal = seal;
+}
+
+bool card_is_wild(const Card* card)
+{
+    return card != NULL && card->enhancement == CARD_ENHANCEMENT_WILD;
+}
+
+bool card_has_suit_for_scoring(const Card* card, u8 suit)
+{
+    if (card == NULL || suit >= NUM_SUITS)
+        return false;
+    return card_is_wild(card) || card->suit == suit;
+}
+
+bool card_has_scored_modifier_effect(const Card* card)
+{
+    if (card == NULL)
+        return false;
+
+    switch (card->enhancement)
+    {
+        case CARD_ENHANCEMENT_BONUS:
+        case CARD_ENHANCEMENT_MULT:
+            return true;
+        default:
+            return false;
+    }
+}
+
+bool card_has_held_in_hand_modifier_effect(const Card* card)
+{
+    return card != NULL && card->enhancement == CARD_ENHANCEMENT_STEEL;
+}
+
+bool card_has_round_end_modifier_effect(const Card* card)
+{
+    return card != NULL && card->enhancement == CARD_ENHANCEMENT_GOLD;
+}
+
+CardModifierEffect card_get_scored_modifier_effect(const Card* card)
+{
+    CardModifierEffect effect = card_modifier_effect_none();
+
+    if (card == NULL)
+        return effect;
+
+    switch (card->enhancement)
+    {
+        case CARD_ENHANCEMENT_BONUS:
+            effect.chips = CARD_MODIFIER_BONUS_CHIPS;
+            break;
+        case CARD_ENHANCEMENT_MULT:
+            effect.mult = CARD_MODIFIER_MULT_BONUS;
+            break;
+        default:
+            break;
+    }
+
+    return effect;
+}
+
+CardModifierEffect card_get_held_in_hand_modifier_effect(const Card* card)
+{
+    CardModifierEffect effect = card_modifier_effect_none();
+
+    if (card != NULL && card->enhancement == CARD_ENHANCEMENT_STEEL)
+    {
+        effect.xmult =
+            int2fx(CARD_MODIFIER_STEEL_XMULT_NUMERATOR) / CARD_MODIFIER_STEEL_XMULT_DENOMINATOR;
+    }
+
+    return effect;
+}
+
+CardModifierEffect card_get_round_end_modifier_effect(const Card* card)
+{
+    CardModifierEffect effect = card_modifier_effect_none();
+
+    if (card != NULL && card->enhancement == CARD_ENHANCEMENT_GOLD)
+        effect.money = CARD_MODIFIER_GOLD_HELD_MONEY;
+
+    return effect;
 }
 
 // CardObject methods
