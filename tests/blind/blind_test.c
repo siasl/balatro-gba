@@ -66,6 +66,58 @@ static void test_blind_suit_debuff_queries(void)
     assert(!blind_card_is_debuffed(BLIND_TYPE_CLUB, NULL));
 }
 
+static void test_blind_eye_unique_hands(void)
+{
+    // No hands played yet: any concrete hand type allowed.
+    assert(blind_eye_allows(0, PAIR));
+    assert(blind_eye_allows(0, FLUSH));
+    // NONE is never a playable hand.
+    assert(!blind_eye_allows(0, NONE));
+
+    // After playing PAIR, PAIR is rejected, others allowed.
+    uint16_t mask = (uint16_t)(1U << (unsigned)PAIR);
+    assert(!blind_eye_allows(mask, PAIR));
+    assert(blind_eye_allows(mask, FLUSH));
+
+    // Orchestrator routes Eye correctly and ignores locked_hand_type.
+    assert(blind_hand_type_is_allowed(BLIND_TYPE_EYE, FLUSH, mask, NONE));
+    assert(!blind_hand_type_is_allowed(BLIND_TYPE_EYE, PAIR, mask, NONE));
+    // Non-restriction blinds should always allow.
+    assert(blind_hand_type_is_allowed(BLIND_TYPE_SMALL, PAIR, mask, NONE));
+}
+
+static void test_blind_mouth_single_hand_type(void)
+{
+    // Unlocked: any non-NONE hand allowed and would lock the round.
+    assert(blind_mouth_allows(NONE, PAIR));
+    assert(blind_mouth_allows(NONE, FLUSH));
+    assert(!blind_mouth_allows(NONE, NONE));
+
+    // Locked to PAIR: only PAIR allowed.
+    assert(blind_mouth_allows(PAIR, PAIR));
+    assert(!blind_mouth_allows(PAIR, FLUSH));
+
+    // Orchestrator routes Mouth correctly.
+    assert(blind_hand_type_is_allowed(BLIND_TYPE_MOUTH, PAIR, 0, PAIR));
+    assert(!blind_hand_type_is_allowed(BLIND_TYPE_MOUTH, FLUSH, 0, PAIR));
+    assert(blind_hand_type_is_allowed(BLIND_TYPE_MOUTH, FLUSH, 0, NONE));
+}
+
+static void test_blind_psychic_exact_cards(void)
+{
+    assert(blind_get_exact_cards_required(BLIND_TYPE_PSYCHIC) == 5);
+    assert(blind_get_exact_cards_required(BLIND_TYPE_SMALL) == 0);
+
+    assert(blind_psychic_allows(BLIND_TYPE_PSYCHIC, 5));
+    assert(!blind_psychic_allows(BLIND_TYPE_PSYCHIC, 4));
+    assert(!blind_psychic_allows(BLIND_TYPE_PSYCHIC, 1));
+    assert(!blind_psychic_allows(BLIND_TYPE_PSYCHIC, 0));
+
+    // Non-Psychic blinds always allow any card count.
+    assert(blind_psychic_allows(BLIND_TYPE_SMALL, 1));
+    assert(blind_psychic_allows(BLIND_TYPE_SMALL, 5));
+}
+
 static void test_invalid_blind_queries_fail_safe(void)
 {
     enum BlindType invalid_type = BLIND_TYPE_MAX;
@@ -76,6 +128,10 @@ static void test_invalid_blind_queries_fail_safe(void)
     assert(blind_get_debuffed_suit(invalid_type) == UNDEFINED);
     assert(blind_get_hand_limit(invalid_type, 4) == 4);
     assert(blind_get_discard_limit(invalid_type, 4) == 4);
+    assert(blind_get_exact_cards_required(invalid_type) == 0);
+    // Invalid blind types should not impose hand restrictions.
+    assert(blind_hand_type_is_allowed(invalid_type, PAIR, 0, NONE));
+    assert(blind_psychic_allows(invalid_type, 1));
 }
 
 int main(void)
@@ -84,6 +140,9 @@ int main(void)
     test_blind_effect_queries();
     test_blind_round_resource_limits();
     test_blind_suit_debuff_queries();
+    test_blind_eye_unique_hands();
+    test_blind_mouth_single_hand_type();
+    test_blind_psychic_exact_cards();
     test_invalid_blind_queries_fail_safe();
     return 0;
 }

@@ -42,7 +42,7 @@ This file should stay practical. If you discover a costly invariant, workflow tr
 - Card array order and visual order differ. Hand selection index is converted through `hand_sel_idx_to_card_idx()`.
 - Sorting/reordering cards destroys and recreates sprites to preserve object layers.
 - Shop logic now routes through a `ShopItem` wrapper in `source/game.c`, but only joker items are generated today.
-- Boss blinds exist as data/graphics with an effect metadata layer. Wall/Vessel requirements, Water/Needle limits, and suit-debuff scoring are wired, but most boss effects are still pending.
+- Boss blinds exist as data/graphics with an effect metadata layer. Wall/Vessel requirements, Water/Needle limits, suit-debuff scoring, and Eye/Mouth/Psychic hand-restriction validation are wired, but most boss effects are still pending.
 - The card model includes suit/rank plus enhancement, edition, and seal fields. Bonus, Mult, Steel, Gold, and Wild helpers are wired; most modifier acquisition/rendering behavior is still pending.
 - GBA constraints matter: prefer small static tables, predictable memory, and cheap per-frame logic.
 

@@ -571,6 +571,12 @@ static enum PlayState play_state = PLAY_STARTING;
 static enum HandType hand_type = NONE;
 static ContainedHandTypes _contained_hands = {0};
 
+// Per-round tracking for hand-restriction boss blinds (Eye/Mouth). Reset on blind selection
+// and round end. The bitset uses one bit per enum HandType value, so it relies on HandType
+// staying small enough to fit in a u16 (currently 14 entries including NONE).
+static u16 hand_types_played_this_round = 0;
+static enum HandType first_hand_type_this_round = NONE;
+
 static CardObject* main_menu_ace = NULL;
 
 // The sprite that displays the blind when in "GAME_PLAYING/GAME_ROUND_END" state
@@ -2293,6 +2299,10 @@ static void game_apply_current_blind_round_limits(void)
     discards = blind_get_discard_limit(current_blind, max_discards);
     display_hands(hands);
     display_discards(discards);
+
+    // Clear per-round hand-restriction tracking so Eye/Mouth start each round fresh.
+    hand_types_played_this_round = 0;
+    first_hand_type_this_round = NONE;
 }
 
 static inline void deck_shuffle(void)
@@ -2520,6 +2530,16 @@ static void game_playing_execute_play_hand(void)
     if (!can_play_hand())
         return;
 
+    // Record the played hand type for boss-blind round tracking (Eye/Mouth).
+    if (hand_type != NONE)
+    {
+        hand_types_played_this_round |= (u16)(1U << (unsigned)hand_type);
+        if (first_hand_type_this_round == NONE)
+        {
+            first_hand_type_this_round = hand_type;
+        }
+    }
+
     hand_state = HAND_PLAY;
     display_hands(--hands);
 }
@@ -2712,6 +2732,23 @@ static bool can_play_hand(void)
 {
     if (hand_state != HAND_SELECT || hand_selections == 0)
         return false;
+
+    // Boss blind hand-restriction validation. We silently reject the play here so the
+    // existing button rejection path (no SFX/state change) is preserved; future visual
+    // feedback can be added without changing this gate.
+    if (!blind_psychic_allows(current_blind, hand_selections))
+    {
+        return false;
+    }
+    if (!blind_hand_type_is_allowed(
+            current_blind,
+            hand_type,
+            hand_types_played_this_round,
+            first_hand_type_this_round
+        ))
+    {
+        return false;
+    }
     return true;
 }
 
@@ -4314,6 +4351,10 @@ static inline void game_round_end_cashout(void)
     discards = max_discards;    // Reset the discards to the maximum
     display_hands(hands);       // Set the hands display
     display_discards(discards); // Set the discards display
+
+    // Clear per-round hand-restriction tracking so Eye/Mouth do not leak into the next round.
+    hand_types_played_this_round = 0;
+    first_hand_type_this_round = NONE;
 
     score = 0;
     display_score(score); // Set the score display

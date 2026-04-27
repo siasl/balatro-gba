@@ -61,6 +61,9 @@ static const u32 ante_lut[] = {100, 300, 800, 2000, 5000, 11000, 20000, 35000, 5
 #define BLIND_DISABLE_DISCARDS    {BLIND_EFFECT_DISABLE_DISCARDS, 0, 0}
 #define BLIND_ONE_HAND            {BLIND_EFFECT_ONE_HAND, 1, 0}
 #define BLIND_DEBUFF_SUIT(suit)   {BLIND_EFFECT_DEBUFF_SUIT, (suit), 0}
+#define BLIND_UNIQUE_HANDS        {BLIND_EFFECT_REQUIRE_UNIQUE_HANDS, 0, 0}
+#define BLIND_SINGLE_HAND_TYPE    {BLIND_EFFECT_REQUIRE_SINGLE_HAND_TYPE, 0, 0}
+#define BLIND_EXACT_CARDS(n)      {BLIND_EFFECT_EXACT_CARDS_PLAYED, (n), 0}
 
 // clang-format off
 static Blind _blind_type_map[BLIND_TYPE_MAX] = {
@@ -74,13 +77,13 @@ static Blind _blind_type_map[BLIND_TYPE_MAX] = {
     {BLIND_TYPE_ARM,     FIX_ONE * 2,      5, BLIND_NO_EFFECT},
     {BLIND_TYPE_CLUB,    FIX_ONE * 2,      5, BLIND_DEBUFF_SUIT(CLUBS)},
     {BLIND_TYPE_FISH,    FIX_ONE * 2,      5, BLIND_NO_EFFECT},
-    {BLIND_TYPE_PSYCHIC, FIX_ONE * 2,      5, BLIND_NO_EFFECT},
+    {BLIND_TYPE_PSYCHIC, FIX_ONE * 2,      5, BLIND_EXACT_CARDS(5)},
     {BLIND_TYPE_GOAD,    FIX_ONE * 2,      5, BLIND_DEBUFF_SUIT(SPADES)},
     {BLIND_TYPE_WATER,   FIX_ONE * 2,      5, BLIND_DISABLE_DISCARDS},
     {BLIND_TYPE_WINDOW,  FIX_ONE * 2,      5, BLIND_DEBUFF_SUIT(DIAMONDS)},
     {BLIND_TYPE_MANACLE, FIX_ONE * 2,      5, BLIND_NO_EFFECT},
-    {BLIND_TYPE_EYE,     FIX_ONE * 2,      5, BLIND_NO_EFFECT},
-    {BLIND_TYPE_MOUTH,   FIX_ONE * 2,      5, BLIND_NO_EFFECT},
+    {BLIND_TYPE_EYE,     FIX_ONE * 2,      5, BLIND_UNIQUE_HANDS},
+    {BLIND_TYPE_MOUTH,   FIX_ONE * 2,      5, BLIND_SINGLE_HAND_TYPE},
     {BLIND_TYPE_PLANT,   FIX_ONE * 2,      5, BLIND_NO_EFFECT},
     {BLIND_TYPE_SERPENT, FIX_ONE * 2,      5, BLIND_NO_EFFECT},
     {BLIND_TYPE_PILLAR,  FIX_ONE * 2,      5, BLIND_NO_EFFECT},
@@ -211,6 +214,71 @@ int blind_get_discard_limit(enum BlindType type, int base_discards)
     }
 
     return base_discards;
+}
+
+int blind_get_exact_cards_required(enum BlindType type)
+{
+    const BlindEffect* effect = blind_get_effect(type);
+
+    if (blind_effect_has_kind(effect, BLIND_EFFECT_EXACT_CARDS_PLAYED))
+    {
+        return effect->param0;
+    }
+
+    return 0;
+}
+
+bool blind_eye_allows(u16 played_mask, enum HandType hand_type)
+{
+    // The Eye: a hand type may be played at most once per round.
+    if (hand_type == NONE)
+    {
+        return false;
+    }
+    return (played_mask & (u16)(1U << (unsigned)hand_type)) == 0;
+}
+
+bool blind_mouth_allows(enum HandType locked_hand_type, enum HandType hand_type)
+{
+    // The Mouth: the first played hand type locks the round to that type.
+    if (hand_type == NONE)
+    {
+        return false;
+    }
+    if (locked_hand_type == NONE)
+    {
+        return true; // First play of the round locks the type in.
+    }
+    return locked_hand_type == hand_type;
+}
+
+bool blind_psychic_allows(enum BlindType type, int cards_to_play)
+{
+    int required = blind_get_exact_cards_required(type);
+    if (required <= 0)
+    {
+        return true;
+    }
+    return cards_to_play == required;
+}
+
+bool blind_hand_type_is_allowed(
+    enum BlindType type,
+    enum HandType hand_type,
+    u16 played_mask,
+    enum HandType locked_hand_type
+)
+{
+    const BlindEffect* effect = blind_get_effect(type);
+    switch (effect->kind)
+    {
+        case BLIND_EFFECT_REQUIRE_UNIQUE_HANDS:
+            return blind_eye_allows(played_mask, hand_type);
+        case BLIND_EFFECT_REQUIRE_SINGLE_HAND_TYPE:
+            return blind_mouth_allows(locked_hand_type, hand_type);
+        default:
+            return true;
+    }
 }
 
 #ifndef BLIND_HOST_TEST

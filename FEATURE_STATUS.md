@@ -14,7 +14,7 @@ The project is best described as a playable minimal Balatro-style run loop rathe
 | Card play | Implemented | Standard 52-card deck, draw, select up to 5 cards, play, discard, refill hand, sort by rank/suit, reorder cards by holding A. |
 | Poker hand detection | Implemented | High Card through Flush Five are represented; hand values are now level-aware and reset per run. |
 | Scoring pipeline | Implemented | Base/current hand chips/mult, individual scoring-card chips, joker scoring phases, score accumulation animation, win/lose check. |
-| Blinds | Partially implemented | Small, Big, Boss, and Showdown blind tokens/rewards/requirements exist. Wall/Vessel score requirements, Water/Needle round limits, and suit-debuff scoring for Club/Goad/Head/Window are wired. |
+| Blinds | Partially implemented | Small, Big, Boss, and Showdown blind tokens/rewards/requirements exist. Wall/Vessel score requirements, Water/Needle round limits, suit-debuff scoring for Club/Goad/Head/Window, and Eye/Mouth/Psychic hand-restriction validation are wired. |
 | Shop | Partially implemented | Shop generation/storage now uses a typed shop-item wrapper, but only joker items are generated. Buying, selling, rerolling, and next-round flow still match the prior joker shop. |
 | Economy | Partially implemented | Money, blind rewards, remaining-hand rewards, interest, joker prices, sell values, and reroll costs are implemented. No debt/credit-card behavior or voucher/economy modifiers. |
 | Jokers | Partially implemented | 53 joker registry entries exist, with many working effects. Most Balatro jokers are absent. |
@@ -167,6 +167,9 @@ Implemented blind infrastructure:
 - Wall and Vessel requirements are effect-aware.
 - Water starts the selected round with zero discards.
 - Needle starts the selected round with one hand.
+- The Eye rejects repeat hand types within the round.
+- The Mouth locks the round to the first played hand type.
+- The Psychic requires playing exactly 5 cards.
 - Club, Goad, Head, and Window debuff matching suits during scoring.
 - Debuffed cards still participate in hand formation, but they add no card chips and do not fire card-scored/card-scored-end joker events.
 - Random boss/showdown blind rolling from unbeaten lists.

@@ -14,6 +14,25 @@ typedef int32_t FIXED;
 typedef struct Card Card;
 typedef struct Sprite Sprite;
 
+// Mirror of enum HandType in include/game.h for host-side tests. Keep ordering in sync.
+enum HandType
+{
+    NONE,
+    HIGH_CARD,
+    PAIR,
+    TWO_PAIR,
+    THREE_OF_A_KIND,
+    STRAIGHT,
+    FLUSH,
+    FULL_HOUSE,
+    FOUR_OF_A_KIND,
+    STRAIGHT_FLUSH,
+    ROYAL_FLUSH,
+    FIVE_OF_A_KIND,
+    FLUSH_HOUSE,
+    FLUSH_FIVE
+};
+
 #define UNDEFINED          -1
 #define MAX_HAND_SIZE      16
 #define MAX_SELECTION_SIZE 5
@@ -119,6 +138,10 @@ typedef enum BlindEffectKind
     BLIND_EFFECT_DISABLE_DISCARDS,
     BLIND_EFFECT_ONE_HAND,
     BLIND_EFFECT_DEBUFF_SUIT,
+    // Phase 3 hand-restriction effects. Validated in source/game.c before HAND_PLAY.
+    BLIND_EFFECT_REQUIRE_UNIQUE_HANDS,     // The Eye: each hand type may be played at most once.
+    BLIND_EFFECT_REQUIRE_SINGLE_HAND_TYPE, // The Mouth: first played hand type locks the round.
+    BLIND_EFFECT_EXACT_CARDS_PLAYED,       // The Psychic: must play exactly param0 cards.
 } BlindEffectKind;
 
 typedef struct
@@ -147,6 +170,24 @@ int blind_get_debuffed_suit(enum BlindType type);
 bool blind_card_is_debuffed(enum BlindType type, const Card* card);
 int blind_get_hand_limit(enum BlindType type, int base_hands);
 int blind_get_discard_limit(enum BlindType type, int base_discards);
+
+// Returns 0 if the blind has no exact-cards-played requirement, else the required count.
+int blind_get_exact_cards_required(enum BlindType type);
+
+// Pure host-testable hand-type restriction helpers. Caller passes the per-round tracking
+// state explicitly so these can be unit-tested without the GBA runtime.
+//
+// played_mask: bit i set means hand type i has already been played this round.
+// locked_hand_type: the first hand type played this round, or NONE if none yet.
+bool blind_eye_allows(u16 played_mask, enum HandType hand_type);
+bool blind_mouth_allows(enum HandType locked_hand_type, enum HandType hand_type);
+bool blind_psychic_allows(enum BlindType type, int cards_to_play);
+bool blind_hand_type_is_allowed(
+    enum BlindType type,
+    enum HandType hand_type,
+    u16 played_mask,
+    enum HandType locked_hand_type
+);
 u16 blind_get_color(enum BlindType type, enum BlindColorIndex index);
 
 void init_unbeaten_blinds_list(bool showdown);
