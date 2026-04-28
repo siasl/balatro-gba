@@ -11,6 +11,7 @@
 // used only for pack preview sprites in the shop.
 #include "bufoon_pack.h"
 #include "celestial_pack.h"
+#include "planet_cards.h"
 
 #include <maxmod.h>
 #include <stdlib.h>
@@ -27,6 +28,7 @@
 // Slots 0-17 are used by the 18 regular joker spritesheets.
 #define CELESTIAL_PACK_SPRITESHEET_IDX 18
 #define BUFFOON_PACK_SPRITESHEET_IDX   19
+#define PLANET_CARDS_SPRITESHEET_IDX   20
 
 static const unsigned int* joker_gfxTiles[] = {
 #define DEF_JOKER_GFX(idx) joker_gfx##idx##Tiles,
@@ -389,6 +391,66 @@ JokerObject* joker_object_new_pack_preview(PackType type)
     memcpy32(
         &tile_mem[TILE_MEM_OBJ_CHARBLOCK0_IDX][tile_index],
         tiles,
+        TILE_SIZE * JOKER_SPRITE_OFFSET
+    );
+
+    sprite_object_set_sprite(
+        joker_object->sprite_object,
+        sprite_new(
+            ATTR0_SQUARE | ATTR0_4BPP | ATTR0_AFF,
+            ATTR1_SIZE_32,
+            tile_index,
+            pb,
+            JOKER_STARTING_LAYER + layer
+        )
+    );
+
+    return joker_object;
+}
+
+JokerObject* joker_object_new_planet_card(PlanetType planet)
+{
+    if (!planet_type_is_valid(planet))
+    {
+        return NULL;
+    }
+
+    JokerObject* joker_object = POOL_GET(JokerObject);
+    if (joker_object == NULL)
+        return NULL;
+
+    int layer = 0;
+    for (int i = 0; i < MAX_JOKER_OBJECTS; i++)
+    {
+        if (!used_layers[i])
+        {
+            layer = i;
+            used_layers[i] = true;
+            break;
+        }
+    }
+
+    joker_object->joker = NULL;
+    joker_object->sprite_object = sprite_object_new();
+
+    int tile_index = JOKER_TID + layer * JOKER_SPRITE_OFFSET;
+    int pb = joker_spritesheet_pb_map[PLANET_CARDS_SPRITESHEET_IDX];
+    if (pb == UNDEFINED)
+    {
+        pb = s_get_unused_joker_pb();
+        if (pb == UNDEFINED)
+            pb = JOKER_BASE_PB;
+        else
+        {
+            joker_spritesheet_pb_map[PLANET_CARDS_SPRITESHEET_IDX] = pb;
+            memcpy16(&pal_obj_mem[PAL_ROW_LEN * pb], planet_cardsPal, PAL_ROW_LEN);
+        }
+    }
+    s_joker_pb_add_sprite_user(pb);
+
+    memcpy32(
+        &tile_mem[TILE_MEM_OBJ_CHARBLOCK0_IDX][tile_index],
+        &planet_cardsTiles[planet * TILE_SIZE * JOKER_SPRITE_OFFSET],
         TILE_SIZE * JOKER_SPRITE_OFFSET
     );
 

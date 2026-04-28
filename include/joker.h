@@ -167,6 +167,9 @@ JokerObject* joker_object_new(Joker* joker);
 // Creates a JokerObject-sized sprite using the pack art for the given type.
 // joker field is NULL; use only for pack preview display in the shop.
 JokerObject* joker_object_new_pack_preview(PackType type);
+// Creates a JokerObject-sized sprite using the Planet card art for the given Planet.
+// joker field is NULL; use only for Celestial Pack option display.
+JokerObject* joker_object_new_planet_card(PlanetType planet);
 void joker_object_destroy(JokerObject** joker_object);
 void joker_object_update(JokerObject* joker_object);
 // This doesn't actually score anything, it just performs an animation and plays a sound effect

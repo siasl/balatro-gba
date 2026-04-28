@@ -5700,6 +5700,7 @@ enum GamePackOpenStates
 
 static PackInfo _current_pack;
 static PackOption _pack_options[PACK_OPEN_MAX_OPTIONS];
+static JokerObject* _pack_planet_option_objects[PACK_OPEN_MAX_OPTIONS];
 static int _pack_options_count = 0;
 static int _pack_picks_remaining = 0;
 static int _pack_selection_idx = 0;
@@ -5750,11 +5751,31 @@ static void s_pack_clear_options(void)
             set_shop_joker_avail(opt->joker->joker->id, true);
             joker_object_destroy(&opt->joker);
         }
+        if (_pack_planet_option_objects[i] != NULL)
+        {
+            joker_object_destroy(&_pack_planet_option_objects[i]);
+        }
         opt->type = PACK_OPTION_NONE;
         opt->joker = NULL;
+        _pack_planet_option_objects[i] = NULL;
     }
     _pack_options_count = 0;
     tte_erase_rect_wrapper(PACK_OPEN_TEXT_RECT);
+}
+
+static SpriteObject* s_pack_get_option_sprite_object(int option_idx)
+{
+    PackOption* opt = &_pack_options[option_idx];
+    if (opt->type == PACK_OPTION_JOKER && opt->joker != NULL)
+    {
+        return opt->joker->sprite_object;
+    }
+    if (opt->type == PACK_OPTION_PLANET && _pack_planet_option_objects[option_idx] != NULL)
+    {
+        return _pack_planet_option_objects[option_idx]->sprite_object;
+    }
+
+    return NULL;
 }
 
 // Position option sprites in a horizontal row centered around mid-screen.
@@ -5767,10 +5788,9 @@ static void s_pack_layout_option_sprites(void)
 
     for (int i = 0; i < _pack_options_count; i++)
     {
-        PackOption* opt = &_pack_options[i];
-        if (opt->type != PACK_OPTION_JOKER || opt->joker == NULL)
+        SpriteObject* so = s_pack_get_option_sprite_object(i);
+        if (so == NULL)
             continue;
-        SpriteObject* so = opt->joker->sprite_object;
         so->x = int2fx(start_x + i * spacing);
         so->y = int2fx(row_y);
         so->tx = so->x;
@@ -5784,10 +5804,10 @@ static void s_pack_update_focus(void)
 {
     for (int i = 0; i < _pack_options_count; i++)
     {
-        PackOption* opt = &_pack_options[i];
-        if (opt->type != PACK_OPTION_JOKER || opt->joker == NULL)
+        SpriteObject* so = s_pack_get_option_sprite_object(i);
+        if (so == NULL)
             continue;
-        sprite_object_set_focus(opt->joker->sprite_object, i == _pack_selection_idx);
+        sprite_object_set_focus(so, i == _pack_selection_idx);
     }
 }
 
@@ -5795,39 +5815,32 @@ static void s_pack_draw_planet_options_text(void)
 {
     tte_erase_rect_wrapper(PACK_OPEN_TEXT_RECT);
 
+    const char* selected_planet_name = "Planet";
+    const char* selected_hand_name = "Hand";
+    if (_pack_selection_idx >= 0 && _pack_selection_idx < _pack_options_count)
+    {
+        PackOption* selected_opt = &_pack_options[_pack_selection_idx];
+        if (selected_opt->type == PACK_OPTION_PLANET)
+        {
+            PlanetType planet = selected_opt->planet;
+            enum HandType hand_type = planet_get_hand_type(planet);
+            const char* planet_name = planet_get_display_name(planet);
+            const char* hand_name = hand_level_get_display_name(hand_type);
+            selected_planet_name = planet_name ? planet_name : selected_planet_name;
+            selected_hand_name = hand_name ? hand_name : selected_hand_name;
+        }
+    }
+
     tte_printf(
-        "#{P:%d,%d; cx:0x%X000}%s\nPick %d",
+        "#{P:%d,%d; cx:0x%X000}%s Pick %d\n%s - %s",
         PACK_OPEN_TEXT_RECT.left,
         PACK_OPEN_TEXT_RECT.top,
         TTE_WHITE_PB,
         pack_get_display_name(_current_pack.type, _current_pack.size),
-        _pack_picks_remaining
+        _pack_picks_remaining,
+        selected_planet_name,
+        selected_hand_name
     );
-
-    for (int i = 0; i < _pack_options_count; i++)
-    {
-        PackOption* opt = &_pack_options[i];
-        if (opt->type != PACK_OPTION_PLANET)
-        {
-            continue;
-        }
-
-        PlanetType planet = opt->planet;
-        enum HandType hand_type = planet_get_hand_type(planet);
-        const char* planet_name = planet_get_display_name(planet);
-        const char* hand_name = hand_level_get_display_name(hand_type);
-        const char* selector = (i == _pack_selection_idx) ? ">" : " ";
-
-        tte_printf(
-            "#{P:%d,%d; cx:0x%X000}%s %s - %s",
-            PACK_OPEN_TEXT_RECT.left,
-            PACK_OPEN_TEXT_RECT.top + 24 + i * 10,
-            (i == _pack_selection_idx) ? TTE_YELLOW_PB : TTE_WHITE_PB,
-            selector,
-            planet_name ? planet_name : "Planet",
-            hand_name ? hand_name : "Hand"
-        );
-    }
 }
 
 static void s_pack_refresh_ui(void)
@@ -5848,6 +5861,7 @@ static void game_pack_open_on_init(GameVariables* vars)
     _pack_options_count = 0;
     _pack_selection_idx = 0;
     _pack_picks_remaining = _current_pack.picks_allowed;
+    memset(_pack_planet_option_objects, 0, sizeof(_pack_planet_option_objects));
 
     int n = _current_pack.options_count;
     if (n > PACK_OPEN_MAX_OPTIONS)
@@ -5862,6 +5876,8 @@ static void game_pack_open_on_init(GameVariables* vars)
             PackOption* opt = &_pack_options[_pack_options_count++];
             opt->type = PACK_OPTION_PLANET;
             opt->planet = picked_planets[i];
+            _pack_planet_option_objects[_pack_options_count - 1] =
+                joker_object_new_planet_card(picked_planets[i]);
         }
     }
     else
@@ -5899,13 +5915,17 @@ static void game_pack_open_on_update(GameVariables* vars)
 {
     int substate = state_info[GAME_STATE_PACK_OPEN].substate;
 
-    // Animate option jokers regardless of substate.
+    // Animate option sprites regardless of substate.
     for (int i = 0; i < _pack_options_count; i++)
     {
         PackOption* opt = &_pack_options[i];
         if (opt->type == PACK_OPTION_JOKER && opt->joker != NULL)
         {
             joker_object_update(opt->joker);
+        }
+        else if (opt->type == PACK_OPTION_PLANET && _pack_planet_option_objects[i] != NULL)
+        {
+            joker_object_update(_pack_planet_option_objects[i]);
         }
     }
 

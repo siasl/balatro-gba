@@ -20,8 +20,8 @@ The project is best described as a playable minimal Balatro-style run loop rathe
 | Jokers | Partially implemented | 53 joker registry entries exist, with many working effects. Most Balatro jokers are absent. |
 | Joker editions | Not implemented | Edition constants and price deltas exist, but new jokers are always base edition and edition effects are not applied. |
 | Playing card modifiers | Partially implemented | Cards store enhancement, edition, and seal fields. Bonus, Mult, Steel, Gold, and Wild have helper/scoring support, but acquisition/UI is still mostly debug-only and editions/seals are not implemented. |
-| Consumables | Partially implemented | Planet-to-hand mapping, hand-level upgrade helpers, and real Planet acquisition through Celestial Packs are implemented. Planet options are text-only and immediately upgrade their matching hand; there is no consumable inventory. |
-| Packs | Partially implemented | Buffoon and Celestial Packs are wired through the pack data model, `GAME_STATE_PACK_OPEN`, and shop-slot integration. Buffoon choices still offer jokers; Celestial choices offer distinct text-only Planets. Arcana/Spectral/Standard packs and full pack art/tooltips are not implemented. |
+| Consumables | Partially implemented | Planet-to-hand mapping, hand-level upgrade helpers, and real Planet acquisition through Celestial Packs are implemented. Planet options use card sprites and immediately upgrade their matching hand; there is no consumable inventory. |
+| Packs | Partially implemented | Buffoon and Celestial Packs are wired through the pack data model, `GAME_STATE_PACK_OPEN`, and shop-slot integration. Buffoon choices still offer jokers; Celestial choices offer distinct Planet card sprites. Arcana/Spectral/Standard packs and full pack art/tooltips are not implemented. |
 | Deck/back selection | Not implemented | Run always uses a basic 52-card deck with Red Deck-style hand/discard counts. |
 | Antes | Implemented through Ante 8 | Ante target is `MAX_ANTE` 8. Endless mode is intentionally not implemented. |
 | Audio | Implemented | Main theme and several sound effects for card actions, buttons, scoring, chips, mult, xmult, and pop transitions. Some specific money/reward sounds are TODO. |
@@ -68,7 +68,7 @@ The project is best described as a playable minimal Balatro-style run loop rathe
   - Rarity-weighted joker rolling.
   - Buying jokers if there is room and enough money.
   - Buying Buffoon Packs, opening joker options, then returning to the same shop visit without consuming the blind.
-  - Buying Celestial Packs, choosing from distinct text-only Planet options, immediately upgrading the matching hand level, then returning to the same shop visit without consuming the blind.
+  - Buying Celestial Packs, choosing from distinct Planet card sprites, immediately upgrading the matching hand level, then returning to the same shop visit without consuming the blind.
   - Selling owned jokers for half value.
   - Rerolling shop items with increasing reroll cost.
   - Returning unbought shop/pack-preview jokers to the available pool when leaving.
@@ -383,7 +383,7 @@ Major gameplay systems absent:
 - Playing card seal scoring/rendering.
 - Playing card edition scoring/rendering.
 - Tarot cards.
-- Planet card inventory and full card-style UI; current Celestial Pack choices are text-only and apply immediately.
+- Planet card inventory and delayed-use UI; current Celestial Pack choices are card sprites that apply immediately.
 - Spectral cards.
 - Vouchers.
 - Pack families beyond Buffoon and Celestial Packs.
