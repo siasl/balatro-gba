@@ -334,6 +334,7 @@ static bool shop_top_row_on_selection_changed(
 );
 static void shop_top_row_on_key_transit(SelectionGrid* selection_grid, Selection* selection);
 static int shop_top_row_get_size(void);
+static void game_shop_restore_after_pack_return(void);
 static void shop_pack_row_on_key_transit(SelectionGrid* selection_grid, Selection* selection);
 static bool shop_pack_row_on_selection_changed(
     SelectionGrid* selection_grid,
@@ -5702,6 +5703,48 @@ static void game_shop_reseed_selection_after_pack_return(void)
     }
 }
 
+static void game_shop_restore_after_pack_return(void)
+{
+    change_background(BG_SHOP);
+    tte_erase_rect_wrapper(SHOP_PRICES_TEXT_RECT);
+
+    ListItr itr = list_itr_create(&_shop_items_list);
+    ShopItem* shop_item;
+    while ((shop_item = list_itr_next(&itr)))
+    {
+        SpriteObject* sprite_object = shop_item_get_sprite_object(shop_item);
+        if (sprite_object == NULL)
+        {
+            continue;
+        }
+
+        sprite_object->x = sprite_object->tx;
+        sprite_object->y = sprite_object->ty;
+        sprite_position(
+            sprite_object_get_sprite(sprite_object),
+            fx2int(sprite_object->x),
+            fx2int(sprite_object->y)
+        );
+
+        if (shop_item->type == SHOP_ITEM_PACK)
+        {
+            print_pack_price_under_sprite_object(sprite_object, shop_item->price);
+        }
+        else if (shop_item->type == SHOP_ITEM_JOKER)
+        {
+            print_price_under_sprite_object(sprite_object, shop_item->price);
+        }
+    }
+
+    tte_printf(
+        "#{P:%d,%d; cx:0x%X000}$%d",
+        SHOP_REROLL_RECT.left,
+        SHOP_REROLL_RECT.top,
+        TTE_WHITE_PB,
+        reroll_cost
+    );
+}
+
 // ----------------------------------------------------------------------------
 // Pack-open state
 // ----------------------------------------------------------------------------
@@ -6126,6 +6169,7 @@ static void game_pack_open_on_update(GameVariables* vars)
         game_change_state(GAME_STATE_SHOP);
         state_info[GAME_STATE_SHOP].substate = _shop_paused_substate;
         timer = _shop_paused_timer;
+        game_shop_restore_after_pack_return();
         game_shop_reseed_selection_after_pack_return();
     }
 }
