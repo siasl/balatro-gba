@@ -127,6 +127,7 @@
 #define REWARD_PANEL_BORDER_PID              19
 #define SHOP_LIGHTS_4_PID                    22
 #define SHOP_BOTTOM_PANEL_BORDER_PID         26
+#define PACK_OPEN_SKIP_BTN_HIGHLIGHT_PID     13
 
 #define PLAY_HAND_BTN_PID           6
 #define PLAY_HAND_BTN_BORDER_PID    7
@@ -478,7 +479,7 @@ static const Rect PACK_OPEN_DETAIL_TEXT_RECT = {88,     48,     224,       56   
 static const Rect PACK_OPEN_TEXT_CLEAR_RECT = {72,      0,      240,       64       };
 static const Rect PACK_OPEN_SKIP_BTN_SRC_RECT = {16,    29,     18,        30       };
 static const BG_POINT PACK_OPEN_SKIP_BTN_POS = {16,     17};
-static const Rect PACK_OPEN_SKIP_CURSOR_RECT = {120,    136,    128,       152      };
+static const Rect PACK_OPEN_SKIP_CURSOR_RECT = {112,    128,    144,       152      };
 
 static const BG_POINT HELD_JOKERS_POS       = {108,     10};
 static const BG_POINT JOKER_DISCARD_TARGET  = {240,     30};
@@ -5898,17 +5899,9 @@ static void s_pack_update_focus(void)
 static void s_pack_draw_skip_cursor(void)
 {
     tte_erase_rect_wrapper(PACK_OPEN_SKIP_CURSOR_RECT);
-    if (!_pack_skip_selected)
-    {
-        return;
-    }
-
-    tte_printf(
-        "#{P:%d,%d; cx:0x%X000}>",
-        PACK_OPEN_SKIP_CURSOR_RECT.left,
-        PACK_OPEN_SKIP_CURSOR_RECT.top,
-        TTE_YELLOW_PB
-    );
+    pal_bg_mem[PACK_OPEN_SKIP_BTN_HIGHLIGHT_PID] =
+        _pack_skip_selected ? BTN_HIGHLIGHT_COLOR
+                            : background_open_packPal[PACK_OPEN_SKIP_BTN_HIGHLIGHT_PID];
 }
 
 static void s_pack_draw_planet_options_text(void)
