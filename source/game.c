@@ -5708,6 +5708,27 @@ static void game_shop_reseed_selection_after_pack_return(void)
 static void game_shop_restore_after_pack_return(void)
 {
     change_background(BG_SHOP);
+
+    for (int frame = 1; frame <= TM_END_GAME_SHOP_INTRO; frame++)
+    {
+        main_bg_se_copy_rect_1_tile_vert(SHOP_POP_MENU_ANIM_RECT, SCREEN_UP);
+
+        if (frame >= TM_SHIFT_SHOP_ICON_WAIT)
+        {
+            int timer_offset = frame - 6;
+            for (int y = 0; y < timer_offset; y++)
+            {
+                int y_from = 26 + y - timer_offset;
+                int y_to = y;
+
+                Rect from = {0, y_from, 8, y_from};
+                BG_POINT to = {0, y_to};
+
+                main_bg_se_copy_rect(from, to);
+            }
+        }
+    }
+
     tte_erase_rect_wrapper(SHOP_PRICES_TEXT_RECT);
 
     ListItr itr = list_itr_create(&_shop_items_list);
