@@ -15,7 +15,7 @@ Relevant files:
 - `source/joker.c`
 - `source/joker_effects.c`
 
-The shop now uses typed `ShopItem` wrappers. It shows two joker offer slots plus one separate visible Buffoon or Celestial Pack area. `GAME_STATE_PACK_OPEN` exists and opens packs, returning to the same shop visit without consuming the blind after the pack resolves.
+The shop now uses typed `ShopItem` wrappers. It shows two joker offer slots plus one separate visible Buffoon or Celestial Pack area. `GAME_STATE_PACK_OPEN` uses a dedicated pack-opening background with a skip button, then returns to the same shop visit without consuming the blind after the pack resolves.
 
 Implemented pack families:
 
@@ -145,6 +145,7 @@ When opened:
   - Destroy unpicked options and return them to availability.
 - If skipped:
   - Destroy all options and return them to availability.
+  - Return to the same shop visit.
 
 ## Celestial Pack First Implementation
 
@@ -161,6 +162,7 @@ When opened:
   - Exit once `picks_allowed` choices have been used.
 - If skipped:
   - Exit without changing hand levels.
+  - Return to the same shop visit.
 
 This slice intentionally does not add consumable slots, held Planet cards, or inventory persistence. Celestial Pack choices are a direct acquisition/use path.
 
@@ -172,10 +174,10 @@ Status: partially complete. The shop uses `_shop_items_list` and typed `ShopItem
 
 Minimum:
 
-- Pack background/panel.
+- Dedicated pack-open background/panel.
 - Option row.
 - Selection highlight.
-- Pick/skip controls.
+- Pick controls plus visible skip button.
 - Remaining picks display.
 
 Do not require full card descriptions in first implementation.
@@ -198,6 +200,7 @@ Manual tests:
 - Open pack.
 - Pick joker.
 - Pick Planet and verify the hand level/chips/mult update.
+- Use the visible skip button and verify the pack closes without taking an option.
 - Return to shop without corrupting shop selection or sprites.
 
 ## Milestones

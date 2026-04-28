@@ -16,6 +16,7 @@ enum BackgroundId
     BG_CARD_PLAYING,
     BG_ROUND_END,
     BG_SHOP,
+    BG_PACK_OPEN,
     BG_BLIND_SELECT,
     BG_MAIN_MENU
 };

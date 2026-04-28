@@ -6,6 +6,7 @@
 #include "background_blind_select_gfx.h"
 #include "background_gfx.h"
 #include "background_main_menu_gfx.h"
+#include "background_open_pack.h"
 #include "background_shop_gfx.h"
 #include "bitset.h"
 #include "blind.h"
@@ -471,7 +472,10 @@ static const Rect GAME_LOSE_MSG_TEXT_RECT   = {104,     72,     UNDEFINED, UNDEF
 // 1 character to the right of GAME_LOSE
 static const Rect GAME_WIN_MSG_TEXT_RECT    = {112,      72,     UNDEFINED, UNDEFINED};
 static const Rect MAIN_MENU_TEST_OPTIONS_RECT = {64,    136,    176,       144      };
-static const Rect PACK_OPEN_TEXT_RECT       = {16,      48,     224,       144      };
+static const Rect PACK_OPEN_TEXT_RECT       = {72,      48,     224,       72       };
+static const Rect PACK_OPEN_SKIP_BTN_SRC_RECT = {16,    29,     17,        30       };
+static const BG_POINT PACK_OPEN_SKIP_BTN_POS = {16,     17};
+static const Rect PACK_OPEN_SKIP_CURSOR_RECT = {120,    136,    128,       152      };
 
 static const BG_POINT HELD_JOKERS_POS       = {108,     10};
 static const BG_POINT JOKER_DISCARD_TARGET  = {240,     30};
@@ -1890,6 +1894,19 @@ void change_background_legacy(enum BackgroundId id)
             &pal_bg_mem[NEXT_ROUND_BTN_PID],
             1
         );
+    }
+    else if (id == BG_PACK_OPEN)
+    {
+        toggle_windows(false, true);
+        tte_erase_rect_wrapper(HAND_LEVEL_RECT);
+
+        GRIT_CPY(pal_bg_mem, background_open_packPal);
+        GRIT_CPY(&tile_mem[MAIN_BG_CBB], background_open_packTiles);
+        GRIT_CPY(&se_mem[MAIN_BG_SBB], background_open_packMap);
+
+        // The skip button art is stored in the offscreen part of the map,
+        // matching the shop background's source-art convention.
+        main_bg_se_copy_rect(PACK_OPEN_SKIP_BTN_SRC_RECT, PACK_OPEN_SKIP_BTN_POS);
     }
     else if (id == BG_BLIND_SELECT)
     {
@@ -5704,6 +5721,7 @@ static JokerObject* _pack_planet_option_objects[PACK_OPEN_MAX_OPTIONS];
 static int _pack_options_count = 0;
 static int _pack_picks_remaining = 0;
 static int _pack_selection_idx = 0;
+static bool _pack_skip_selected = false;
 
 // Random source used by the pure pick helper, wired to the game's random()
 // in non-test builds.
@@ -5807,8 +5825,24 @@ static void s_pack_update_focus(void)
         SpriteObject* so = s_pack_get_option_sprite_object(i);
         if (so == NULL)
             continue;
-        sprite_object_set_focus(so, i == _pack_selection_idx);
+        sprite_object_set_focus(so, !_pack_skip_selected && i == _pack_selection_idx);
     }
+}
+
+static void s_pack_draw_skip_cursor(void)
+{
+    tte_erase_rect_wrapper(PACK_OPEN_SKIP_CURSOR_RECT);
+    if (!_pack_skip_selected)
+    {
+        return;
+    }
+
+    tte_printf(
+        "#{P:%d,%d; cx:0x%X000}>",
+        PACK_OPEN_SKIP_CURSOR_RECT.left,
+        PACK_OPEN_SKIP_CURSOR_RECT.top,
+        TTE_YELLOW_PB
+    );
 }
 
 static void s_pack_draw_planet_options_text(void)
@@ -5846,6 +5880,7 @@ static void s_pack_draw_planet_options_text(void)
 static void s_pack_refresh_ui(void)
 {
     s_pack_update_focus();
+    s_pack_draw_skip_cursor();
     if (_current_pack.type == PACK_CELESTIAL)
     {
         s_pack_draw_planet_options_text();
@@ -5854,12 +5889,16 @@ static void s_pack_refresh_ui(void)
 
 static void game_pack_open_on_init(GameVariables* vars)
 {
+    change_background(BG_PACK_OPEN);
+
     // Hide the shop's existing item sprites while the pack is open.
     s_pack_set_shop_sprites_hidden(true);
     tte_erase_rect_wrapper(PACK_OPEN_TEXT_RECT);
+    tte_erase_rect_wrapper(PACK_OPEN_SKIP_CURSOR_RECT);
 
     _pack_options_count = 0;
     _pack_selection_idx = 0;
+    _pack_skip_selected = false;
     _pack_picks_remaining = _current_pack.picks_allowed;
     memset(_pack_planet_option_objects, 0, sizeof(_pack_planet_option_objects));
 
@@ -5938,13 +5977,25 @@ static void game_pack_open_on_update(GameVariables* vars)
             return;
         }
 
-        if (key_hit(KEY_LEFT) && _pack_selection_idx > 0)
+        if (key_hit(KEY_DOWN) && !_pack_skip_selected)
+        {
+            _pack_skip_selected = true;
+            s_pack_refresh_ui();
+            play_sfx(SFX_BUTTON, MM_BASE_PITCH_RATE, BUTTON_SFX_VOLUME);
+        }
+        else if (key_hit(KEY_UP) && _pack_skip_selected)
+        {
+            _pack_skip_selected = false;
+            s_pack_refresh_ui();
+            play_sfx(SFX_BUTTON, MM_BASE_PITCH_RATE, BUTTON_SFX_VOLUME);
+        }
+        else if (!_pack_skip_selected && key_hit(KEY_LEFT) && _pack_selection_idx > 0)
         {
             _pack_selection_idx--;
             s_pack_refresh_ui();
             play_sfx(SFX_BUTTON, MM_BASE_PITCH_RATE, BUTTON_SFX_VOLUME);
         }
-        else if (key_hit(KEY_RIGHT) && _pack_selection_idx < _pack_options_count - 1)
+        else if (!_pack_skip_selected && key_hit(KEY_RIGHT) && _pack_selection_idx < _pack_options_count - 1)
         {
             _pack_selection_idx++;
             s_pack_refresh_ui();
@@ -5952,6 +6003,13 @@ static void game_pack_open_on_update(GameVariables* vars)
         }
         else if (key_hit(SELECT_CARD))
         {
+            if (_pack_skip_selected)
+            {
+                play_sfx(SFX_BUTTON, MM_BASE_PITCH_RATE, BUTTON_SFX_VOLUME);
+                state_info[GAME_STATE_PACK_OPEN].substate = PACK_OPEN_EXIT;
+                return;
+            }
+
             // Pick highlighted option.
             PackOption* opt = &_pack_options[_pack_selection_idx];
             if (opt->type == PACK_OPTION_JOKER && opt->joker != NULL)
@@ -6002,6 +6060,7 @@ static void game_pack_open_on_update(GameVariables* vars)
         else if (key_hit(DESELECT_CARDS) || key_hit(KEY_SELECT))
         {
             // Skip the rest of the pack.
+            play_sfx(SFX_BUTTON, MM_BASE_PITCH_RATE, BUTTON_SFX_VOLUME);
             state_info[GAME_STATE_PACK_OPEN].substate = PACK_OPEN_EXIT;
         }
     }
@@ -6031,6 +6090,7 @@ static void game_pack_open_on_exit(GameVariables* vars)
 
     // Make shop sprites visible again for the return trip.
     s_pack_set_shop_sprites_hidden(false);
+    tte_erase_rect_wrapper(PACK_OPEN_SKIP_CURSOR_RECT);
 }
 
 // Trigger a transition from the shop to the pack-open state for the given

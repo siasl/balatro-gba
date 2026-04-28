@@ -12,6 +12,7 @@ BackgroundRenderCallback bgCallbacks[] =
     [BG_CARD_PLAYING] = NULL,
     [BG_ROUND_END] = NULL,
     [BG_SHOP] = NULL,
+    [BG_PACK_OPEN] = NULL,
     [BG_BLIND_SELECT] = NULL,
     [BG_MAIN_MENU] = NULL,
 };
