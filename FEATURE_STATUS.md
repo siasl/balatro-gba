@@ -21,7 +21,7 @@ The project is best described as a playable minimal Balatro-style run loop rathe
 | Joker editions | Not implemented | Edition constants and price deltas exist, but new jokers are always base edition and edition effects are not applied. |
 | Playing card modifiers | Partially implemented | Cards store enhancement, edition, and seal fields. Bonus, Mult, Steel, Gold, and Wild have helper/scoring support. Arcana Tarots can now acquire those enhancements immediately; editions/seals and modifier-specific card art are not implemented. |
 | Consumables | Partially implemented | Planet-to-hand mapping, hand-level upgrade helpers, real Planet acquisition through Celestial Packs, and immediate-use Tarot acquisition through Arcana Packs are implemented. There is no consumable inventory. |
-| Packs | Partially implemented | Buffoon, Celestial, and Arcana Packs are wired through the pack data model, `GAME_STATE_PACK_OPEN`, and shop-slot integration. Buffoon choices offer jokers; Celestial choices offer distinct Planet card sprites; Arcana choices are text-only Tarot rows that immediately target temporary card views backed by run `Card` pointers. Spectral/Standard packs and full pack art/tooltips are not implemented. |
+| Packs | Partially implemented | Buffoon, Celestial, and Arcana Packs are wired through the pack data model, `GAME_STATE_PACK_OPEN`, and shop-slot integration. Buffoon choices offer jokers; Celestial choices offer distinct Planet card sprites; Arcana choices offer distinct Tarot card sprites that immediately target temporary card views backed by run `Card` pointers. Spectral/Standard packs and full tooltips are not implemented. |
 | Deck/back selection | Not implemented | Run always uses a basic 52-card deck with Red Deck-style hand/discard counts. |
 | Antes | Implemented through Ante 8 | Ante target is `MAX_ANTE` 8. Endless mode is intentionally not implemented. |
 | Audio | Implemented | Main theme and several sound effects for card actions, buttons, scoring, chips, mult, xmult, and pop transitions. Some specific money/reward sounds are TODO. |
@@ -69,7 +69,7 @@ The project is best described as a playable minimal Balatro-style run loop rathe
   - Buying jokers if there is room and enough money.
   - Buying Buffoon Packs, opening joker options, then returning to the same shop visit without consuming the blind.
   - Buying Celestial Packs, choosing from distinct Planet card sprites, immediately upgrading the matching hand level, then returning to the same shop visit without consuming the blind.
-  - Buying Arcana Packs, choosing from distinct text-only Tarot options, selecting required temporary card targets backed by run `Card` pointers, immediately applying the card enhancement, then returning to the same shop visit.
+  - Buying Arcana Packs, choosing from distinct Tarot card sprite options, selecting required temporary card targets backed by run `Card` pointers, immediately applying the card enhancement, then returning to the same shop visit.
   - Skipping an open pack with the pack-open skip button or shortcut keys.
   - Selling owned jokers for half value.
   - Rerolling shop items with increasing reroll cost.

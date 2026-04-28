@@ -21,7 +21,7 @@ Implemented pack families:
 
 - Buffoon Packs generate distinct joker options, allow the configured number of picks, return unpicked jokers to availability, and preserve the existing Buffoon behavior.
 - Celestial Packs generate distinct Planet card sprite options. Picking a Planet immediately upgrades its matching hand level; it does not create or store a consumable card.
-- Arcana Packs generate distinct enabled Tarot options as text-only rows. Picking an enhancement Tarot enters a card-targeting substate over temporary card views backed by run `Card` pointers, enforces target count, applies the enhancement immediately, and returns to the same shop visit.
+- Arcana Packs generate distinct enabled Tarot options as Tarot card sprites. Picking an enhancement Tarot enters a card-targeting substate over temporary card views backed by run `Card` pointers, enforces target count, applies the enhancement immediately, and returns to the same shop visit.
 
 Still pending:
 
@@ -174,7 +174,7 @@ Status: complete for the smallest playable immediate-use Tarot slice.
 When opened:
 
 - Generate `options_count` distinct enabled Tarots using `pack_pick_distinct_tarots()`.
-- Render options as text-only rows with the highlighted Tarot name.
+- Render options as Tarot card sprites with the highlighted Tarot name.
 - If selected:
   - Enter the pack-open targeting substate for Tarots that require card targets.
   - Build temporary `CardObject` views from cards in the deck, discard pile, or hand, then mutate the underlying `Card`.
@@ -193,7 +193,7 @@ This slice intentionally does not add consumable slots, held Tarot cards, delaye
 
 ## Shop Integration
 
-Status: partially complete. The shop uses `_shop_items_list` and typed `ShopItem` wrappers for `SHOP_ITEM_JOKER` and `SHOP_ITEM_PACK`. Buffoon, Celestial, and Arcana Packs currently render in a separate lower shop area, reusing a preview pack sprite plus a small text label until real pack art/tooltips exist.
+Status: partially complete. The shop uses `_shop_items_list` and typed `ShopItem` wrappers for `SHOP_ITEM_JOKER` and `SHOP_ITEM_PACK`. Buffoon, Celestial, and Arcana Packs currently render in a separate lower shop area with pack preview sprites plus a small text label until full tooltips exist.
 
 ## UI Requirements
 
@@ -239,5 +239,5 @@ Manual tests:
 3. Implement Buffoon Pack generation and option selection. Complete.
 4. Integrate a pack item into the typed shop. Complete for a visible separate pack area.
 5. Add Celestial Pack. Complete for Planet card sprite options with immediate Planet upgrades.
-6. Add Arcana Pack. Complete for text-only immediate-use enhancement Tarots.
+6. Add Arcana Pack. Complete for immediate-use enhancement Tarots with Tarot option sprites.
 7. Add Standard/Spectral after card targeting and card-modifier systems mature.

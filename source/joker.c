@@ -12,6 +12,8 @@
 #include "bufoon_pack.h"
 #include "celestial_pack.h"
 #include "planet_cards.h"
+#include "tarot_cards.h"
+#include "tarot_pack.h"
 
 #include <maxmod.h>
 #include <stdlib.h>
@@ -29,6 +31,8 @@
 #define CELESTIAL_PACK_SPRITESHEET_IDX 18
 #define BUFFOON_PACK_SPRITESHEET_IDX   19
 #define PLANET_CARDS_SPRITESHEET_IDX   20
+#define TAROT_PACK_SPRITESHEET_IDX     21
+#define TAROT_CARDS_SPRITESHEET_IDX    22
 
 static const unsigned int* joker_gfxTiles[] = {
 #define DEF_JOKER_GFX(idx) joker_gfx##idx##Tiles,
@@ -171,6 +175,12 @@ static void s_joker_pb_remove_sprite_user(int pb);
 static int s_joker_pb_get_num_sprite_users(int joker_pb);
 static int s_get_unused_joker_pb(void);
 static int s_allocate_pb_if_needed(u8 joker_id);
+static JokerObject* joker_object_new_art_card(
+    const unsigned int* tiles,
+    const unsigned short* pal,
+    int spritesheet_idx,
+    int tile_offset
+);
 
 void joker_init()
 {
@@ -365,9 +375,15 @@ JokerObject* joker_object_new_pack_preview(PackType type)
         pal   = celestial_packPal;
         spritesheet_idx = CELESTIAL_PACK_SPRITESHEET_IDX;
     }
+    else if (type == PACK_ARCANA)
+    {
+        tiles = tarot_packTiles;
+        pal   = tarot_packPal;
+        spritesheet_idx = TAROT_PACK_SPRITESHEET_IDX;
+    }
     else
     {
-        // Default: Buffoon pack art for any non-celestial type.
+        // Default: Buffoon pack art for any remaining pack type.
         tiles = bufoon_packTiles;
         pal   = bufoon_packPal;
         spritesheet_idx = BUFFOON_PACK_SPRITESHEET_IDX;
@@ -415,6 +431,36 @@ JokerObject* joker_object_new_planet_card(PlanetType planet)
         return NULL;
     }
 
+    return joker_object_new_art_card(
+        planet_cardsTiles,
+        planet_cardsPal,
+        PLANET_CARDS_SPRITESHEET_IDX,
+        planet
+    );
+}
+
+JokerObject* joker_object_new_tarot_card(TarotType tarot)
+{
+    if (tarot < TAROT_FOOL || tarot >= TAROT_MAX)
+    {
+        return NULL;
+    }
+
+    return joker_object_new_art_card(
+        tarot_cardsTiles,
+        tarot_cardsPal,
+        TAROT_CARDS_SPRITESHEET_IDX,
+        tarot
+    );
+}
+
+static JokerObject* joker_object_new_art_card(
+    const unsigned int* tiles,
+    const unsigned short* pal,
+    int spritesheet_idx,
+    int tile_offset
+)
+{
     JokerObject* joker_object = POOL_GET(JokerObject);
     if (joker_object == NULL)
         return NULL;
@@ -434,7 +480,7 @@ JokerObject* joker_object_new_planet_card(PlanetType planet)
     joker_object->sprite_object = sprite_object_new();
 
     int tile_index = JOKER_TID + layer * JOKER_SPRITE_OFFSET;
-    int pb = joker_spritesheet_pb_map[PLANET_CARDS_SPRITESHEET_IDX];
+    int pb = joker_spritesheet_pb_map[spritesheet_idx];
     if (pb == UNDEFINED)
     {
         pb = s_get_unused_joker_pb();
@@ -442,15 +488,15 @@ JokerObject* joker_object_new_planet_card(PlanetType planet)
             pb = JOKER_BASE_PB;
         else
         {
-            joker_spritesheet_pb_map[PLANET_CARDS_SPRITESHEET_IDX] = pb;
-            memcpy16(&pal_obj_mem[PAL_ROW_LEN * pb], planet_cardsPal, PAL_ROW_LEN);
+            joker_spritesheet_pb_map[spritesheet_idx] = pb;
+            memcpy16(&pal_obj_mem[PAL_ROW_LEN * pb], pal, PAL_ROW_LEN);
         }
     }
     s_joker_pb_add_sprite_user(pb);
 
     memcpy32(
         &tile_mem[TILE_MEM_OBJ_CHARBLOCK0_IDX][tile_index],
-        &planet_cardsTiles[planet * TILE_SIZE * JOKER_SPRITE_OFFSET],
+        &tiles[tile_offset * TILE_SIZE * JOKER_SPRITE_OFFSET],
         TILE_SIZE * JOKER_SPRITE_OFFSET
     );
 

@@ -5797,6 +5797,7 @@ enum GamePackOpenStates
 static PackInfo _current_pack;
 static PackOption _pack_options[PACK_OPEN_MAX_OPTIONS];
 static JokerObject* _pack_planet_option_objects[PACK_OPEN_MAX_OPTIONS];
+static JokerObject* _pack_tarot_option_objects[PACK_OPEN_MAX_OPTIONS];
 static CardObject* _pack_target_objects[MAX_HAND_SIZE];
 static bool _pack_target_selected[MAX_HAND_SIZE];
 static int _pack_options_count = 0;
@@ -5861,9 +5862,14 @@ static void s_pack_clear_options(void)
         {
             joker_object_destroy(&_pack_planet_option_objects[i]);
         }
+        if (_pack_tarot_option_objects[i] != NULL)
+        {
+            joker_object_destroy(&_pack_tarot_option_objects[i]);
+        }
         opt->type = PACK_OPTION_NONE;
         opt->joker = NULL;
         _pack_planet_option_objects[i] = NULL;
+        _pack_tarot_option_objects[i] = NULL;
     }
     _pack_options_count = 0;
     s_pack_clear_text();
@@ -5944,6 +5950,10 @@ static SpriteObject* s_pack_get_option_sprite_object(int option_idx)
     if (opt->type == PACK_OPTION_PLANET && _pack_planet_option_objects[option_idx] != NULL)
     {
         return _pack_planet_option_objects[option_idx]->sprite_object;
+    }
+    if (opt->type == PACK_OPTION_TAROT && _pack_tarot_option_objects[option_idx] != NULL)
+    {
+        return _pack_tarot_option_objects[option_idx]->sprite_object;
     }
 
     return NULL;
@@ -6066,7 +6076,18 @@ static void s_pack_draw_tarot_options_text(void)
     tte_erase_rect_wrapper(PACK_OPEN_TEXT_CLEAR_RECT);
     tte_erase_rect_wrapper(PACK_OPEN_OPTION_TEXT_RECT);
 
+    const char* selected_tarot_name = "Tarot";
+    if (_pack_selection_idx >= 0 && _pack_selection_idx < _pack_options_count)
+    {
+        PackOption* selected_opt = &_pack_options[_pack_selection_idx];
+        if (selected_opt->type == PACK_OPTION_TAROT)
+        {
+            selected_tarot_name = tarot_get_display_name(selected_opt->tarot);
+        }
+    }
+
     char pack_line[32];
+    char selected_line[32];
     snprintf(
         pack_line,
         sizeof(pack_line),
@@ -6074,9 +6095,12 @@ static void s_pack_draw_tarot_options_text(void)
         pack_get_display_name(_current_pack.type, _current_pack.size),
         _pack_picks_remaining
     );
+    snprintf(selected_line, sizeof(selected_line), "%s", selected_tarot_name);
 
     Rect pack_line_rect = PACK_OPEN_TITLE_TEXT_RECT;
+    Rect selected_line_rect = PACK_OPEN_DETAIL_TEXT_RECT;
     update_text_rect_to_center_str(&pack_line_rect, pack_line, SCREEN_LEFT);
+    update_text_rect_to_center_str(&selected_line_rect, selected_line, SCREEN_LEFT);
     tte_printf(
         "#{P:%d,%d; cx:0x%X000}%s",
         pack_line_rect.left,
@@ -6084,24 +6108,13 @@ static void s_pack_draw_tarot_options_text(void)
         TTE_WHITE_PB,
         pack_line
     );
-
-    for (int i = 0; i < _pack_options_count; i++)
-    {
-        if (_pack_options[i].type != PACK_OPTION_TAROT)
-            continue;
-
-        const char* name = tarot_get_display_name(_pack_options[i].tarot);
-        int text_color = (!_pack_skip_selected && i == _pack_selection_idx) ? TTE_YELLOW_PB
-                                                                            : TTE_WHITE_PB;
-        tte_printf(
-            "#{P:%d,%d; cx:0x%X000}%c %s",
-            PACK_OPEN_OPTION_TEXT_RECT.left,
-            PACK_OPEN_OPTION_TEXT_RECT.top + i * TILE_SIZE,
-            text_color,
-            (!_pack_skip_selected && i == _pack_selection_idx) ? '>' : ' ',
-            name
-        );
-    }
+    tte_printf(
+        "#{P:%d,%d; cx:0x%X000}%s",
+        selected_line_rect.left,
+        selected_line_rect.top,
+        TTE_WHITE_PB,
+        selected_line
+    );
 }
 
 static void s_pack_clear_target_selection(void)
@@ -6280,6 +6293,10 @@ static void s_pack_apply_pending_tarot(void)
     PackOption* opt = &_pack_options[_pack_selection_idx];
     if (opt->type == PACK_OPTION_TAROT && opt->tarot == _pack_pending_tarot)
     {
+        if (_pack_tarot_option_objects[_pack_selection_idx] != NULL)
+        {
+            joker_object_destroy(&_pack_tarot_option_objects[_pack_selection_idx]);
+        }
         opt->type = PACK_OPTION_NONE;
     }
 
@@ -6336,6 +6353,7 @@ static void game_pack_open_on_init(GameVariables* vars)
     memset(_pack_target_selected, 0, sizeof(_pack_target_selected));
     memset(_pack_target_objects, 0, sizeof(_pack_target_objects));
     memset(_pack_planet_option_objects, 0, sizeof(_pack_planet_option_objects));
+    memset(_pack_tarot_option_objects, 0, sizeof(_pack_tarot_option_objects));
 
     int n = _current_pack.options_count;
     if (n > PACK_OPEN_MAX_OPTIONS)
@@ -6363,6 +6381,8 @@ static void game_pack_open_on_init(GameVariables* vars)
             PackOption* opt = &_pack_options[_pack_options_count++];
             opt->type = PACK_OPTION_TAROT;
             opt->tarot = picked_tarots[i];
+            _pack_tarot_option_objects[_pack_options_count - 1] =
+                joker_object_new_tarot_card(picked_tarots[i]);
         }
     }
     else
@@ -6411,6 +6431,10 @@ static void game_pack_open_on_update(GameVariables* vars)
         else if (opt->type == PACK_OPTION_PLANET && _pack_planet_option_objects[i] != NULL)
         {
             joker_object_update(_pack_planet_option_objects[i]);
+        }
+        else if (opt->type == PACK_OPTION_TAROT && _pack_tarot_option_objects[i] != NULL)
+        {
+            joker_object_update(_pack_tarot_option_objects[i]);
         }
     }
 
