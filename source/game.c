@@ -472,8 +472,9 @@ static const Rect GAME_LOSE_MSG_TEXT_RECT   = {104,     72,     UNDEFINED, UNDEF
 // 1 character to the right of GAME_LOSE
 static const Rect GAME_WIN_MSG_TEXT_RECT    = {112,      72,     UNDEFINED, UNDEFINED};
 static const Rect MAIN_MENU_TEST_OPTIONS_RECT = {64,    136,    176,       144      };
-static const Rect PACK_OPEN_TEXT_RECT       = {72,      48,     224,       72       };
-static const Rect PACK_OPEN_SKIP_BTN_SRC_RECT = {16,    29,     17,        30       };
+static const Rect PACK_OPEN_TEXT_RECT       = {72,      8,      240,       32       };
+static const Rect PACK_OPEN_TEXT_CLEAR_RECT = {72,      0,      240,       80       };
+static const Rect PACK_OPEN_SKIP_BTN_SRC_RECT = {16,    29,     18,        30       };
 static const BG_POINT PACK_OPEN_SKIP_BTN_POS = {16,     17};
 static const Rect PACK_OPEN_SKIP_CURSOR_RECT = {120,    136,    128,       152      };
 
@@ -5731,6 +5732,8 @@ static int s_pack_random(void)
     return r < 0 ? -r : r;
 }
 
+static void s_pack_clear_text(void);
+
 // Hide all currently-shop-resident sprites so they do not bleed into the
 // pack-open view, and unhide them on exit. This is intentionally minimal
 // (no animations) to keep first-pass scope small.
@@ -5778,7 +5781,14 @@ static void s_pack_clear_options(void)
         _pack_planet_option_objects[i] = NULL;
     }
     _pack_options_count = 0;
-    tte_erase_rect_wrapper(PACK_OPEN_TEXT_RECT);
+    s_pack_clear_text();
+}
+
+static void s_pack_clear_text(void)
+{
+    tte_erase_rect_wrapper(SHOP_PRICES_TEXT_RECT);
+    tte_erase_rect_wrapper(PACK_OPEN_TEXT_CLEAR_RECT);
+    tte_erase_rect_wrapper(PACK_OPEN_SKIP_CURSOR_RECT);
 }
 
 static SpriteObject* s_pack_get_option_sprite_object(int option_idx)
@@ -5800,9 +5810,21 @@ static SpriteObject* s_pack_get_option_sprite_object(int option_idx)
 static void s_pack_layout_option_sprites(void)
 {
     const int row_y = 80;
-    const int spacing = CARD_SPRITE_SIZE + 4;
-    int total_width = _pack_options_count * spacing;
-    int start_x = (SCREEN_WIDTH - total_width) / 2;
+    const int area_left = 72;
+    const int area_width = SCREEN_WIDTH - area_left;
+    int spacing = CARD_SPRITE_SIZE + 24;
+    if (_pack_options_count > 1)
+    {
+        int max_spacing = (area_width - CARD_SPRITE_SIZE) / (_pack_options_count - 1);
+        if (spacing > max_spacing)
+        {
+            spacing = max_spacing;
+        }
+    }
+
+    int total_width =
+        CARD_SPRITE_SIZE + ((_pack_options_count > 1) ? spacing * (_pack_options_count - 1) : 0);
+    int start_x = area_left + (area_width - total_width) / 2;
 
     for (int i = 0; i < _pack_options_count; i++)
     {
@@ -5847,7 +5869,7 @@ static void s_pack_draw_skip_cursor(void)
 
 static void s_pack_draw_planet_options_text(void)
 {
-    tte_erase_rect_wrapper(PACK_OPEN_TEXT_RECT);
+    tte_erase_rect_wrapper(PACK_OPEN_TEXT_CLEAR_RECT);
 
     const char* selected_planet_name = "Planet";
     const char* selected_hand_name = "Hand";
@@ -5865,15 +5887,42 @@ static void s_pack_draw_planet_options_text(void)
         }
     }
 
-    tte_printf(
-        "#{P:%d,%d; cx:0x%X000}%s Pick %d\n%s - %s",
-        PACK_OPEN_TEXT_RECT.left,
-        PACK_OPEN_TEXT_RECT.top,
-        TTE_WHITE_PB,
+    char pack_line[32];
+    char selected_line[32];
+    snprintf(
+        pack_line,
+        sizeof(pack_line),
+        "%s Pick %d",
         pack_get_display_name(_current_pack.type, _current_pack.size),
-        _pack_picks_remaining,
+        _pack_picks_remaining
+    );
+    snprintf(
+        selected_line,
+        sizeof(selected_line),
+        "%s - %s",
         selected_planet_name,
         selected_hand_name
+    );
+
+    Rect pack_line_rect = PACK_OPEN_TEXT_RECT;
+    Rect selected_line_rect = PACK_OPEN_TEXT_RECT;
+    selected_line_rect.top += TTE_CHAR_SIZE + 2;
+    update_text_rect_to_center_str(&pack_line_rect, pack_line, SCREEN_LEFT);
+    update_text_rect_to_center_str(&selected_line_rect, selected_line, SCREEN_LEFT);
+
+    tte_printf(
+        "#{P:%d,%d; cx:0x%X000}%s",
+        pack_line_rect.left,
+        pack_line_rect.top,
+        TTE_WHITE_PB,
+        pack_line
+    );
+    tte_printf(
+        "#{P:%d,%d; cx:0x%X000}%s",
+        selected_line_rect.left,
+        selected_line_rect.top,
+        TTE_WHITE_PB,
+        selected_line
     );
 }
 
@@ -5889,12 +5938,12 @@ static void s_pack_refresh_ui(void)
 
 static void game_pack_open_on_init(GameVariables* vars)
 {
+    s_pack_clear_text();
     change_background(BG_PACK_OPEN);
 
     // Hide the shop's existing item sprites while the pack is open.
     s_pack_set_shop_sprites_hidden(true);
-    tte_erase_rect_wrapper(PACK_OPEN_TEXT_RECT);
-    tte_erase_rect_wrapper(PACK_OPEN_SKIP_CURSOR_RECT);
+    s_pack_clear_text();
 
     _pack_options_count = 0;
     _pack_selection_idx = 0;
