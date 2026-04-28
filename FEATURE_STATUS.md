@@ -425,7 +425,7 @@ Blind system gaps:
 
 Shop gaps:
 
-- Shop inventory is fixed to two joker offer slots plus one pack area.
+- Shop inventory is fixed to two joker offer slots plus two pack slots in one pack area.
 - Shop can generate jokers, Buffoon Packs, and Celestial Packs; vouchers, tarot, spectral, and playing-card items are pending.
 - Non-joker/non-pack item generation/pools are not implemented yet.
 - No full item descriptions or inspection UI beyond current joker and minimal pack summaries.
@@ -446,7 +446,7 @@ Menu/meta gaps:
 - `PEEK_DECK` and `PAUSE_GAME` are declared as controls but explicitly marked not implemented.
 - `GameVariables` is currently an empty WIP refactor target, so many game systems still depend on file-static globals.
 - Joker editions are represented by constants and a price lookup, but `joker_new()` always creates base-edition jokers.
-- `MAX_SHOP_JOKERS` is fixed at 2 and the pack area is a separate single item; both are explicitly marked as needing future dynamic item support.
+- `MAX_SHOP_JOKERS` is fixed at 2 and the pack area is fixed at two pack slots; both are explicitly marked as needing future dynamic item support.
 - Interest constants are fixed and explicitly marked as needing future support for interest-related jokers/vouchers.
 - Some declared joker events are not dispatched in current gameplay flow, limiting future joker behavior until those hooks are connected.
 - Non-card joker events are null-card safe, but many events still dispatch immediately without a dedicated animation substate.

@@ -7,6 +7,11 @@
 #include "soundbank.h"
 #include "util.h"
 
+// Generated from graphics/celestial_pack.png and graphics/bufoon_pack.png;
+// used only for pack preview sprites in the shop.
+#include "bufoon_pack.h"
+#include "celestial_pack.h"
+
 #include <maxmod.h>
 #include <stdlib.h>
 #include <string.h>
@@ -17,6 +22,11 @@
 #define MAX_CARD_SCORE_STR_LEN 2
 // what it was before (MAX_DEFINEABLE_JOKERS / JOKERS_PER_SPRITESHEET)
 #define MAX_NUM_JOKERS_SPRITESHEETS 75
+// Palette-bank slots reserved for pack preview sprites (one per pack family).
+// Must be within [0, MAX_NUM_JOKERS_SPRITESHEETS) so they fit in joker_spritesheet_pb_map.
+// Slots 0-17 are used by the 18 regular joker spritesheets.
+#define CELESTIAL_PACK_SPRITESHEET_IDX 18
+#define BUFFOON_PACK_SPRITESHEET_IDX   19
 
 static const unsigned int* joker_gfxTiles[] = {
 #define DEF_JOKER_GFX(idx) joker_gfx##idx##Tiles,
@@ -319,6 +329,83 @@ JokerObject* joker_object_new(Joker* joker)
     return joker_object;
 }
 
+JokerObject* joker_object_new_pack_preview(PackType type)
+{
+    JokerObject* joker_object = POOL_GET(JokerObject);
+    if (joker_object == NULL)
+        return NULL;
+
+    int layer = 0;
+    for (int i = 0; i < MAX_JOKER_OBJECTS; i++)
+    {
+        if (!used_layers[i])
+        {
+            layer = i;
+            used_layers[i] = true;
+            break;
+        }
+    }
+
+    // joker is NULL: this sprite has no Joker backing it.
+    joker_object->joker = NULL;
+    joker_object->sprite_object = sprite_object_new();
+
+    int tile_index = JOKER_TID + layer * JOKER_SPRITE_OFFSET;
+
+    // Select tile/palette data and spritesheet-map slot based on pack type.
+    const unsigned int* tiles;
+    const unsigned short* pal;
+    int spritesheet_idx;
+
+    if (type == PACK_CELESTIAL)
+    {
+        tiles = celestial_packTiles;
+        pal   = celestial_packPal;
+        spritesheet_idx = CELESTIAL_PACK_SPRITESHEET_IDX;
+    }
+    else
+    {
+        // Default: Buffoon pack art for any non-celestial type.
+        tiles = bufoon_packTiles;
+        pal   = bufoon_packPal;
+        spritesheet_idx = BUFFOON_PACK_SPRITESHEET_IDX;
+    }
+
+    // Re-use or allocate a palette bank, tracked in the shared spritesheet->pb map.
+    int pb = joker_spritesheet_pb_map[spritesheet_idx];
+    if (pb == UNDEFINED)
+    {
+        pb = s_get_unused_joker_pb();
+        if (pb == UNDEFINED)
+            pb = JOKER_BASE_PB;
+        else
+        {
+            joker_spritesheet_pb_map[spritesheet_idx] = pb;
+            memcpy16(&pal_obj_mem[PAL_ROW_LEN * pb], pal, PAL_ROW_LEN);
+        }
+    }
+    s_joker_pb_add_sprite_user(pb);
+
+    memcpy32(
+        &tile_mem[TILE_MEM_OBJ_CHARBLOCK0_IDX][tile_index],
+        tiles,
+        TILE_SIZE * JOKER_SPRITE_OFFSET
+    );
+
+    sprite_object_set_sprite(
+        joker_object->sprite_object,
+        sprite_new(
+            ATTR0_SQUARE | ATTR0_4BPP | ATTR0_AFF,
+            ATTR1_SIZE_32,
+            tile_index,
+            pb,
+            JOKER_STARTING_LAYER + layer
+        )
+    );
+
+    return joker_object;
+}
+
 void joker_object_destroy(JokerObject** joker_object)
 {
     if (joker_object == NULL || *joker_object == NULL)
@@ -326,16 +413,33 @@ void joker_object_destroy(JokerObject** joker_object)
 
     int layer = sprite_get_layer(joker_object_get_sprite(*joker_object)) - JOKER_STARTING_LAYER;
     used_layers[layer] = false;
-    s_joker_pb_remove_sprite_user(sprite_get_pb(joker_object_get_sprite(*joker_object)));
-    if (s_joker_pb_get_num_sprite_users((sprite_get_pb(joker_object_get_sprite(*joker_object)))) ==
-        0)
+
+    int pb = sprite_get_pb(joker_object_get_sprite(*joker_object));
+    s_joker_pb_remove_sprite_user(pb);
+    if (s_joker_pb_get_num_sprite_users(pb) == 0)
     {
-        joker_spritesheet_pb_map[s_joker_get_spritesheet_idx((*joker_object)->joker->id)] =
-            UNDEFINED;
+        if ((*joker_object)->joker != NULL)
+        {
+            joker_spritesheet_pb_map[s_joker_get_spritesheet_idx((*joker_object)->joker->id)] =
+                UNDEFINED;
+        }
+        else
+        {
+            // Pack preview sprite (joker == NULL): scan non-joker spritesheet
+            // slots to find which one owns this palette bank and clear it.
+            for (int s = CELESTIAL_PACK_SPRITESHEET_IDX; s < MAX_NUM_JOKERS_SPRITESHEETS; s++)
+            {
+                if (joker_spritesheet_pb_map[s] == pb)
+                {
+                    joker_spritesheet_pb_map[s] = UNDEFINED;
+                    break;
+                }
+            }
+        }
     }
 
     sprite_object_destroy(&(*joker_object)->sprite_object); // Destroy the sprite
-    joker_destroy(&(*joker_object)->joker);                 // Destroy the joker
+    joker_destroy(&(*joker_object)->joker);                 // Destroy the joker (safe for NULL)
     POOL_FREE(JokerObject, *joker_object);
     *joker_object = NULL;
 }

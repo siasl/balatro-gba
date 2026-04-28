@@ -4,6 +4,7 @@
 #include "card.h"
 #include "game.h"
 #include "graphic_utils.h"
+#include "pack.h"
 #include "sprite.h"
 
 #include <maxmod.h>
@@ -163,6 +164,9 @@ u32 joker_get_score_effect(
 int joker_get_sell_value(const Joker* joker);
 
 JokerObject* joker_object_new(Joker* joker);
+// Creates a JokerObject-sized sprite using the pack art for the given type.
+// joker field is NULL; use only for pack preview display in the shop.
+JokerObject* joker_object_new_pack_preview(PackType type);
 void joker_object_destroy(JokerObject** joker_object);
 void joker_object_update(JokerObject* joker_object);
 // This doesn't actually score anything, it just performs an animation and plays a sound effect

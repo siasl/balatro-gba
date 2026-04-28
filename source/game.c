@@ -34,7 +34,13 @@
 #define STRAIGHT_AND_FLUSH_SIZE_DEFAULT      5
 
 // Pixel sizes
-#define ITEM_SHOP_Y               71
+#define ITEM_SHOP_Y               63
+#define SHOP_JOKER_X              120
+#define SHOP_PACK_X               136
+#define SHOP_PACK_SPACING         30
+#define PACK_SHOP_Y               110
+#define PACK_PRICE_GAP_PX         6
+#define PACK_RIGHT_PRICE_X_OFFSET 4
 #define ROUND_END_REWARD_AMOUNT_X 168
 #define ROUND_END_REWARD_TEXT_X   88
 #define SCORED_CARD_TEXT_Y        48
@@ -335,6 +341,8 @@ static bool shop_pack_row_on_selection_changed(
     const Selection* new_selection
 );
 static int shop_pack_row_get_size(void);
+static bool shop_process_horizontal_reroll_input(void);
+static bool shop_process_vertical_item_grid_input(void);
 static void jokers_sel_row_on_key_transit(SelectionGrid* selection_grid, Selection* selection);
 static bool jokers_sel_row_on_selection_changed(
     SelectionGrid* selection_grid,
@@ -348,9 +356,11 @@ static void game_main_menu_draw_test_options(void);
 
 static void erase_price_under_sprite_object(SpriteObject* sprite_object);
 static void print_price_under_sprite_object(SpriteObject* sprite_object, int price);
+static void erase_pack_price_under_sprite_object(SpriteObject* sprite_object);
+static void print_pack_price_under_sprite_object(SpriteObject* sprite_object, int price);
 static void clear_joker_info(void);
 static void show_joker_info(JokerObject* joker_object);
-static void show_pack_info(PackType pack_type, PackSize pack_size);
+static void show_pack_info(PackType pack_type, PackSize pack_size, int price);
 static void game_round_end_extend_black_panel_down(int black_panel_bottom);
 static void shop_items_clear(bool return_to_pool);
 
@@ -373,6 +383,7 @@ static bool can_discard_hand(void);
 static const Rect ROUND_END_MENU_RECT       = {9,       7,      24,     20 }; 
 
 static const Rect POP_MENU_ANIM_RECT        = {9,       7,      24,     31 };
+static const Rect SHOP_POP_MENU_ANIM_RECT   = {9,       7,      25,     31 };
 // The rect for popping menu animations (round end, shop, blinds) 
 // - extends beyond the visible screen to the end of the screenblock
 // It includes both the target and source position rects. 
@@ -695,7 +706,7 @@ typedef struct ShopItem
     PackSize pack_size;
 } ShopItem;
 
-#define MAX_SHOP_PACKS 1
+#define MAX_SHOP_PACKS 2
 #define MAX_SHOP_ITEMS (MAX_SHOP_JOKERS + MAX_SHOP_PACKS)
 static ShopItem _shop_item_storage[MAX_SHOP_ITEMS];
 static bool _shop_item_slot_used[MAX_SHOP_ITEMS];
@@ -805,16 +816,14 @@ static ShopItem* shop_item_new_joker(int joker_id)
     return shop_item;
 }
 
-// Allocate a pack ShopItem. The pack borrows a "preview" joker sprite from
-// the available pool to display in the pack area. The preview joker ID is
-// marked unavailable while the pack sits in the shop, mirroring how regular
-// shop jokers work, and is returned to availability if the pack is rerolled
-// or the shop is left without buying. When the player buys the pack, the
-// pack-open state destroys this preview and freshly generates pack options.
-static ShopItem* shop_item_new_pack(PackType pack_type, PackSize pack_size, int preview_joker_id)
+// Allocate a pack ShopItem. Each pack type has its own dedicated preview
+// sprite (no joker is borrowed from the availability pool). The preview
+// sprite is destroyed when the pack is bought, rerolled, or the shop is left,
+// then the pack-open state freshly generates options.
+static ShopItem* shop_item_new_pack(PackType pack_type, PackSize pack_size)
 {
     const PackInfo* info = pack_get_info(pack_type, pack_size);
-    if (info == NULL || preview_joker_id == UNDEFINED)
+    if (info == NULL)
     {
         return NULL;
     }
@@ -828,16 +837,17 @@ static ShopItem* shop_item_new_pack(PackType pack_type, PackSize pack_size, int 
     shop_item->type = SHOP_ITEM_PACK;
     shop_item->sold = false;
     shop_item->rerollable = true;
-    shop_item->joker_object = joker_object_new(joker_new(preview_joker_id));
+    shop_item->pack_type = pack_type;
+    shop_item->pack_size = pack_size;
+    shop_item->price = info->price;
+    shop_item->joker_object = joker_object_new_pack_preview(pack_type);
+
     if (shop_item->joker_object == NULL)
     {
         shop_item_free(shop_item);
         return NULL;
     }
 
-    shop_item->price = info->price;
-    shop_item->pack_type = pack_type;
-    shop_item->pack_size = pack_size;
     return shop_item;
 }
 
@@ -872,7 +882,7 @@ static void shop_item_show_info(ShopItem* shop_item)
             show_joker_info(shop_item->joker_object);
             return;
         case SHOP_ITEM_PACK:
-            show_pack_info(shop_item->pack_type, shop_item->pack_size);
+            show_pack_info(shop_item->pack_type, shop_item->pack_size, shop_item->price);
             return;
         default:
             clear_joker_info();
@@ -890,14 +900,16 @@ static void shop_item_return_to_pool(ShopItem* shop_item)
     switch (shop_item->type)
     {
         case SHOP_ITEM_JOKER:
-        case SHOP_ITEM_PACK:
-            // The pack's preview joker borrowed availability when it was
-            // placed; return it on reroll/shop-leave just like a regular
-            // shop joker.
-            if (shop_item->joker_object != NULL)
+            // Return the borrowed joker ID to the available pool.
+            if (shop_item->joker_object != NULL &&
+                shop_item->joker_object->joker != NULL)
             {
                 set_shop_joker_avail(shop_item->joker_object->joker->id, true);
             }
+            return;
+        case SHOP_ITEM_PACK:
+            // Pack preview sprites are dedicated assets (joker == NULL);
+            // nothing to return to the availability pool.
             return;
         default:
             return;
@@ -4532,7 +4544,7 @@ static void game_round_end_dismiss_round_end_panel()
     }
 }
 
-static Rect get_text_rect_under_sprite_object(SpriteObject* sprite_object)
+static Rect get_text_rect_under_sprite_object_with_gap(SpriteObject* sprite_object, int gap)
 {
     int height = 0;
     int width = 0;
@@ -4547,16 +4559,21 @@ static Rect get_text_rect_under_sprite_object(SpriteObject* sprite_object)
     Rect ret_rect = {0};
 
     ret_rect.left = fx2int(sprite_object->tx);
-    ret_rect.top = fx2int(sprite_object->ty) + height + TILE_SIZE;
+    ret_rect.top = fx2int(sprite_object->ty) + height + gap;
     ret_rect.right = ret_rect.left + width;
     ret_rect.bottom = ret_rect.top + TTE_CHAR_SIZE;
 
     return ret_rect;
 }
 
-static void print_price_under_sprite_object(SpriteObject* sprite_object, int price)
+static Rect get_text_rect_under_sprite_object(SpriteObject* sprite_object)
 {
-    Rect price_rect = get_text_rect_under_sprite_object(sprite_object);
+    return get_text_rect_under_sprite_object_with_gap(sprite_object, TILE_SIZE);
+}
+
+static void print_price_under_sprite_object_with_gap(SpriteObject* sprite_object, int price, int gap)
+{
+    Rect price_rect = get_text_rect_under_sprite_object_with_gap(sprite_object, gap);
 
     char price_str_buff[INT_MAX_DIGITS + 2]; // + 2 for null-terminator and "$"
 
@@ -4567,26 +4584,48 @@ static void print_price_under_sprite_object(SpriteObject* sprite_object, int pri
     tte_printf("#{P:%d,%d; cx:0x%X000}$%d", price_rect.left, price_rect.top, TTE_YELLOW_PB, price);
 }
 
-static void print_shop_pack_label_under_sprite_object(SpriteObject* sprite_object, PackType pack_type)
+static void print_price_under_sprite_object(SpriteObject* sprite_object, int price)
 {
-    Rect label_rect = get_text_rect_under_sprite_object(sprite_object);
-    label_rect.top += TTE_CHAR_SIZE;
-
-    const char* label = (pack_type == PACK_CELESTIAL) ? "PLANET" : "BUFF";
-    update_text_rect_to_center_str(&label_rect, label, SCREEN_LEFT);
-
-    tte_printf(
-        "#{P:%d,%d; cx:0x%X000}%s",
-        label_rect.left,
-        label_rect.top,
-        TTE_WHITE_PB,
-        label
-    );
+    print_price_under_sprite_object_with_gap(sprite_object, price, TILE_SIZE);
 }
+
+static void print_pack_price_under_sprite_object(SpriteObject* sprite_object, int price)
+{
+    Rect price_rect = get_text_rect_under_sprite_object_with_gap(sprite_object, PACK_PRICE_GAP_PX);
+    if (fx2int(sprite_object->tx) > SHOP_PACK_X)
+    {
+        price_rect.left += PACK_RIGHT_PRICE_X_OFFSET;
+        price_rect.right += PACK_RIGHT_PRICE_X_OFFSET;
+    }
+
+    char price_str_buff[INT_MAX_DIGITS + 2]; // + 2 for null-terminator and "$"
+
+    snprintf(price_str_buff, sizeof(price_str_buff), "$%d", price);
+
+    update_text_rect_to_center_str(&price_rect, price_str_buff, SCREEN_LEFT);
+
+    tte_printf("#{P:%d,%d; cx:0x%X000}$%d", price_rect.left, price_rect.top, TTE_YELLOW_PB, price);
+}
+
 
 static void erase_price_under_sprite_object(SpriteObject* sprite_object)
 {
     Rect price_rect = get_text_rect_under_sprite_object(sprite_object);
+
+    // Add SPRITE_FOCUS_RAISE_PX to cover the focused case
+    price_rect.bottom = price_rect.bottom + TTE_CHAR_SIZE + SPRITE_FOCUS_RAISE_PX;
+
+    tte_erase_rect_wrapper(price_rect);
+}
+
+static void erase_pack_price_under_sprite_object(SpriteObject* sprite_object)
+{
+    Rect price_rect = get_text_rect_under_sprite_object_with_gap(sprite_object, PACK_PRICE_GAP_PX);
+    if (fx2int(sprite_object->tx) > SHOP_PACK_X)
+    {
+        price_rect.left += PACK_RIGHT_PRICE_X_OFFSET;
+        price_rect.right += PACK_RIGHT_PRICE_X_OFFSET;
+    }
 
     // Add SPRITE_FOCUS_RAISE_PX to cover the focused case
     price_rect.bottom = price_rect.bottom + TTE_CHAR_SIZE + SPRITE_FOCUS_RAISE_PX;
@@ -4673,7 +4712,7 @@ static void show_joker_info(JokerObject* joker_object)
     joker_info_visible = true;
 }
 
-static void show_pack_info(PackType pack_type, PackSize pack_size)
+static void show_pack_info(PackType pack_type, PackSize pack_size, int price)
 {
     const PackInfo* info = pack_get_info(pack_type, pack_size);
     if (info == NULL)
@@ -4690,9 +4729,10 @@ static void show_pack_info(PackType pack_type, PackSize pack_size)
     draw_joker_info_background();
     tte_erase_rect_wrapper(JOKER_INFO_TEXT_RECT);
     tte_printf(
-        "#{P:0,128; cx:0x%X000}%s\n%s %d/%d\n%s",
+        "#{P:0,128; cx:0x%X000}%s  $%d\n%s %d/%d\n%s",
         TTE_BLACK_PB,
         pack_get_display_name(pack_type, pack_size),
+        price,
         line_1,
         info->picks_allowed,
         info->options_count,
@@ -4800,7 +4840,7 @@ static void game_shop_create_items(void)
             break;
         }
 
-        sprite_object->x = int2fx(120 + i * CARD_SPRITE_SIZE);
+        sprite_object->x = int2fx(SHOP_JOKER_X + i * CARD_SPRITE_SIZE);
         sprite_object->y = int2fx(160);
         sprite_object->tx = sprite_object->x;
         sprite_object->ty = int2fx(ITEM_SHOP_Y);
@@ -4816,44 +4856,38 @@ static void game_shop_create_items(void)
         list_push_back(&_shop_items_list, shop_item);
     }
 
-    int preview_joker_id = game_shop_get_rand_available_joker_id();
-    if (preview_joker_id == UNDEFINED)
+    for (int i = 0; i < MAX_SHOP_PACKS; i++)
     {
-        return;
+        PackType pack_type = (random() % 2 == 0) ? PACK_BUFFOON : PACK_CELESTIAL;
+        ShopItem* pack_item = shop_item_new_pack(pack_type, PACK_SIZE_NORMAL);
+        SpriteObject* pack_sprite_object = shop_item_get_sprite_object(pack_item);
+        if (pack_item == NULL || pack_sprite_object == NULL)
+        {
+            shop_item_destroy(&pack_item);
+            continue;
+        }
+
+        pack_sprite_object->x  = int2fx(SHOP_PACK_X + i * SHOP_PACK_SPACING);
+        pack_sprite_object->y  = int2fx(160);
+        pack_sprite_object->tx = pack_sprite_object->x;
+        pack_sprite_object->ty = int2fx(PACK_SHOP_Y);
+
+        print_pack_price_under_sprite_object(pack_sprite_object, pack_item->price);
+
+        sprite_position(
+            sprite_object_get_sprite(pack_sprite_object),
+            fx2int(pack_sprite_object->x),
+            fx2int(pack_sprite_object->y)
+        );
+
+        list_push_back(&_shop_items_list, pack_item);
     }
-
-    set_shop_joker_avail(preview_joker_id, false);
-    PackType pack_type = (random() % 2 == 0) ? PACK_BUFFOON : PACK_CELESTIAL;
-    ShopItem* pack_item = shop_item_new_pack(pack_type, PACK_SIZE_NORMAL, preview_joker_id);
-    SpriteObject* pack_sprite_object = shop_item_get_sprite_object(pack_item);
-    if (pack_item == NULL || pack_sprite_object == NULL)
-    {
-        set_shop_joker_avail(preview_joker_id, true);
-        shop_item_destroy(&pack_item);
-        return;
-    }
-
-    pack_sprite_object->x = int2fx(156);
-    pack_sprite_object->y = int2fx(160);
-    pack_sprite_object->tx = pack_sprite_object->x;
-    pack_sprite_object->ty = int2fx(96);
-
-    print_price_under_sprite_object(pack_sprite_object, pack_item->price);
-    print_shop_pack_label_under_sprite_object(pack_sprite_object, pack_item->pack_type);
-
-    sprite_position(
-        sprite_object_get_sprite(pack_sprite_object),
-        fx2int(pack_sprite_object->x),
-        fx2int(pack_sprite_object->y)
-    );
-
-    list_push_back(&_shop_items_list, pack_item);
 }
 
 // Intro sequence (menu and shop icon coming into frame)
 static void game_shop_intro()
 {
-    main_bg_se_copy_rect_1_tile_vert(POP_MENU_ANIM_RECT, SCREEN_UP);
+    main_bg_se_copy_rect_1_tile_vert(SHOP_POP_MENU_ANIM_RECT, SCREEN_UP);
 
     if (timer == TM_CREATE_SHOP_ITEMS_WAIT)
     {
@@ -5264,6 +5298,120 @@ static bool shop_pack_row_on_selection_changed(
     return true;
 }
 
+static bool shop_try_set_selection(Selection new_selection)
+{
+    Selection prev_selection = shop_selection_grid.selection;
+
+    if (new_selection.y < 0 || new_selection.y >= shop_selection_grid.num_rows)
+    {
+        return false;
+    }
+
+    int new_row_size = shop_selection_grid.rows[new_selection.y].get_size();
+    if (new_selection.x < 0 || new_selection.x >= new_row_size)
+    {
+        return false;
+    }
+
+    bool proceed_selection =
+        shop_selection_grid.rows[prev_selection.y].on_selection_changed(
+            &shop_selection_grid,
+            prev_selection.y,
+            &prev_selection,
+            &new_selection
+        );
+
+    if (proceed_selection)
+    {
+        proceed_selection = shop_selection_grid.rows[new_selection.y].on_selection_changed(
+            &shop_selection_grid,
+            new_selection.y,
+            &prev_selection,
+            &new_selection
+        );
+    }
+
+    if (proceed_selection)
+    {
+        shop_selection_grid.selection = new_selection;
+    }
+
+    return proceed_selection;
+}
+
+static bool shop_process_vertical_item_grid_input(void)
+{
+    int vert_tri_input = bit_tribool(key_hit(KEY_ANY), KI_DOWN, KI_UP);
+    if (vert_tri_input == 0)
+    {
+        return false;
+    }
+
+    Selection selection = shop_selection_grid.selection;
+
+    if (selection.y == 2 && vert_tri_input < 0)
+    {
+        Selection new_selection = {selection.x + 1, 1};
+        shop_try_set_selection(new_selection);
+        return true;
+    }
+
+    if (selection.y == 1 && vert_tri_input > 0)
+    {
+        if (selection.x == NEXT_ROUND_BTN_SEL_X)
+        {
+            Selection new_selection = {0, 3};
+            shop_try_set_selection(new_selection);
+            return true;
+        }
+
+        Selection new_selection = {selection.x - 1, 2};
+        shop_try_set_selection(new_selection);
+        return true;
+    }
+
+    if (selection.y == 3 && vert_tri_input < 0)
+    {
+        Selection new_selection = {NEXT_ROUND_BTN_SEL_X, 1};
+        shop_try_set_selection(new_selection);
+        return true;
+    }
+
+    if (selection.y == 2 && vert_tri_input > 0)
+    {
+        return true;
+    }
+
+    return false;
+}
+
+static bool shop_process_horizontal_reroll_input(void)
+{
+    int horz_tri_input = bit_tribool(key_hit(KEY_ANY), KI_RIGHT, KI_LEFT);
+    if (horz_tri_input == 0)
+    {
+        return false;
+    }
+
+    Selection selection = shop_selection_grid.selection;
+
+    if (selection.y == 2 && selection.x == 0 && horz_tri_input < 0)
+    {
+        Selection new_selection = {0, 3};
+        shop_try_set_selection(new_selection);
+        return true;
+    }
+
+    if (selection.y == 3 && horz_tri_input > 0)
+    {
+        Selection new_selection = {0, 2};
+        shop_try_set_selection(new_selection);
+        return true;
+    }
+
+    return false;
+}
+
 static int shop_reroll_row_get_size()
 {
     return 1; // Only the reroll button
@@ -5374,14 +5522,17 @@ static void game_shop_process_user_input()
     }
 
     // Shop input logic
-    selection_grid_process_input(&shop_selection_grid);
+    if (!shop_process_horizontal_reroll_input() && !shop_process_vertical_item_grid_input())
+    {
+        selection_grid_process_input(&shop_selection_grid);
+    }
 }
 
 // Outro sequence (menu and shop icon going out of frame)
 static void game_shop_outro()
 {
     // Shift the shop panel
-    main_bg_se_move_rect_1_tile_vert(POP_MENU_ANIM_RECT, SCREEN_DOWN);
+    main_bg_se_move_rect_1_tile_vert(SHOP_POP_MENU_ANIM_RECT, SCREEN_DOWN);
 
     main_bg_se_copy_rect_1_tile_vert(TOP_LEFT_PANEL_ANIM_RECT, SCREEN_UP);
 
@@ -5885,12 +6036,14 @@ static void game_shop_open_pack(int shop_pack_idx)
     }
 
     // Destroy preview joker and return its ID to availability before opening
-    // the pack so it can be drawn fresh.
-    if (shop_item->joker_object != NULL)
+    // the pack so it can be drawn fresh. Celestial pack previews have no
+    // backing joker (joker == NULL) so there is nothing to return.
+    if (shop_item->joker_object != NULL &&
+        shop_item->joker_object->joker != NULL)
     {
         set_shop_joker_avail(shop_item->joker_object->joker->id, true);
     }
-    erase_price_under_sprite_object(shop_item_get_sprite_object(shop_item));
+    erase_pack_price_under_sprite_object(shop_item_get_sprite_object(shop_item));
     shop_item->sold = true;
     list_remove_at_idx(&_shop_items_list, shop_pack_idx);
     shop_item_destroy(&shop_item);

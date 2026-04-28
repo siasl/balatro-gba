@@ -97,6 +97,8 @@ Use the scope ladder when deciding where a new insight belongs:
 - Text erasure is as important as text drawing. TTE does not automatically clear old longer strings.
 - Button highlights are often palette writes. Palette reuse can make an innocent color change affect multiple UI elements.
 - Background panel animations often copy screenblock rectangles. Off-by-one tile errors are easy and visible.
+- Shop popup art is animated by copying 8x8 screenblock tiles. Keep animated outer panel edges aligned to tile rows/columns, and update the shop-specific animation rect when the PNG gains or loses tile columns.
+- If a PNG is restored with an older timestamp than its generated `build/*.s` output, `make` may reuse stale generated graphics. Run `make clean` or `touch` the PNG before rebuilding.
 - UI state should not rely only on global `selection_x`/`selection_y` when a `SelectionGrid` row can own the interaction.
 - For new UI, define stable rectangles/points with names before writing magic coordinate code.
 

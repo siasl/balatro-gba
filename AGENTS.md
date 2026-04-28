@@ -377,11 +377,13 @@ Shop code currently lives in `source/game.c`.
 
 Current assumptions:
 
-- Shop uses typed `ShopItem` wrappers. Item kinds are `SHOP_ITEM_JOKER` and `SHOP_ITEM_PACK` (Buffoon only for now). The pack item slot reuses a "preview" joker sprite and stores `PackType`/`PackSize`.
+- Shop uses typed `ShopItem` wrappers. Item kinds are `SHOP_ITEM_JOKER` and `SHOP_ITEM_PACK` (Buffoon and Celestial for now). Pack shop items use dedicated pack preview sprites (`joker == NULL`) and store `PackType`/`PackSize`.
 - `MAX_SHOP_JOKERS` is 2.
+- `MAX_SHOP_PACKS` is 2, displayed side by side in the lower-right pack area.
 - Shop items are stored as `ShopItem*` in `_shop_items_list`.
 - Buying a pack transitions to `GAME_STATE_PACK_OPEN` without consuming the blind. `_shop_paused_for_pack` causes `game_shop_on_exit` to skip teardown so the shop resumes cleanly when the pack-open state finishes. `increment_blind(BLIND_STATE_DEFEATED)` is called only on the real shop -> blind-select transition (the `GAME_SHOP_MAX` path inside `game_shop_on_update`), not in `game_shop_on_exit`.
 - Top shop row has "next round" at selection x=0, then shop jokers at x>=1.
+- Shop navigation has custom routing because top-row x=0 is `Next Round`, while pack-row x=0 is the left pack; keep `Next Round`/`Reroll` as a left-side vertical pair and keep joker/pack item columns aligned separately.
 - Owned joker row supports selling and swapping.
 - Reroll row has one reroll button.
 
