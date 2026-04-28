@@ -473,8 +473,9 @@ static const Rect GAME_LOSE_MSG_TEXT_RECT   = {104,     72,     UNDEFINED, UNDEF
 // 1 character to the right of GAME_LOSE
 static const Rect GAME_WIN_MSG_TEXT_RECT    = {112,      72,     UNDEFINED, UNDEFINED};
 static const Rect MAIN_MENU_TEST_OPTIONS_RECT = {64,    136,    176,       144      };
-static const Rect PACK_OPEN_TEXT_RECT       = {72,      8,      240,       32       };
-static const Rect PACK_OPEN_TEXT_CLEAR_RECT = {72,      0,      240,       80       };
+static const Rect PACK_OPEN_TITLE_TEXT_RECT = {72,      8,      240,       16       };
+static const Rect PACK_OPEN_DETAIL_TEXT_RECT = {88,     48,     224,       56       };
+static const Rect PACK_OPEN_TEXT_CLEAR_RECT = {72,      0,      240,       64       };
 static const Rect PACK_OPEN_SKIP_BTN_SRC_RECT = {16,    29,     18,        30       };
 static const BG_POINT PACK_OPEN_SKIP_BTN_POS = {16,     17};
 static const Rect PACK_OPEN_SKIP_CURSOR_RECT = {120,    136,    128,       152      };
@@ -5947,9 +5948,8 @@ static void s_pack_draw_planet_options_text(void)
         selected_hand_name
     );
 
-    Rect pack_line_rect = PACK_OPEN_TEXT_RECT;
-    Rect selected_line_rect = PACK_OPEN_TEXT_RECT;
-    selected_line_rect.top += TTE_CHAR_SIZE + 2;
+    Rect pack_line_rect = PACK_OPEN_TITLE_TEXT_RECT;
+    Rect selected_line_rect = PACK_OPEN_DETAIL_TEXT_RECT;
     update_text_rect_to_center_str(&pack_line_rect, pack_line, SCREEN_LEFT);
     update_text_rect_to_center_str(&selected_line_rect, selected_line, SCREEN_LEFT);
 
