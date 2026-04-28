@@ -4,6 +4,7 @@
  * @brief Booster pack data model.
  *
  * Buffoon and Celestial Packs are wired into the shop/pack-open flow.
+ * Arcana pack metadata and Tarot option data exist as pure model helpers.
  * Other pack families remain reserved for later slices.
  */
 #ifndef PACK_H
@@ -21,6 +22,7 @@ typedef uint32_t u32;
 
 #ifndef PACK_HOST_TEST
 #include "hand_levels.h"
+#include "card.h"
 #else
 typedef enum PlanetType
 {
@@ -38,6 +40,19 @@ typedef enum PlanetType
     PLANET_ERIS,
     PLANET_MAX
 } PlanetType;
+
+typedef enum CardEnhancement
+{
+    CARD_ENHANCEMENT_NONE,
+    CARD_ENHANCEMENT_BONUS,
+    CARD_ENHANCEMENT_MULT,
+    CARD_ENHANCEMENT_WILD,
+    CARD_ENHANCEMENT_GLASS,
+    CARD_ENHANCEMENT_STEEL,
+    CARD_ENHANCEMENT_STONE,
+    CARD_ENHANCEMENT_GOLD,
+    CARD_ENHANCEMENT_LUCKY,
+} CardEnhancement;
 #endif
 
 struct JokerObject;
@@ -47,7 +62,7 @@ typedef enum PackType
 {
     PACK_BUFFOON,
     PACK_CELESTIAL,
-    PACK_ARCANA,     // reserved, not implemented
+    PACK_ARCANA,
     PACK_SPECTRAL,   // reserved, not implemented
     PACK_STANDARD,   // reserved, not implemented
     PACK_TYPE_MAX
@@ -70,6 +85,44 @@ typedef struct PackInfo
     u8 price;
 } PackInfo;
 
+typedef enum TarotType
+{
+    TAROT_FOOL,
+    TAROT_MAGICIAN,
+    TAROT_HIGH_PRIESTESS,
+    TAROT_EMPRESS,
+    TAROT_EMPEROR,
+    TAROT_HIEROPHANT,
+    TAROT_LOVERS,
+    TAROT_CHARIOT,
+    TAROT_JUSTICE,
+    TAROT_HERMIT,
+    TAROT_WHEEL_OF_FORTUNE,
+    TAROT_STRENGTH,
+    TAROT_HANGED_MAN,
+    TAROT_DEATH,
+    TAROT_TEMPERANCE,
+    TAROT_DEVIL,
+    TAROT_TOWER,
+    TAROT_STAR,
+    TAROT_MOON,
+    TAROT_SUN,
+    TAROT_JUDGEMENT,
+    TAROT_WORLD,
+    TAROT_MAX
+} TarotType;
+
+typedef struct TarotInfo
+{
+    TarotType type;
+    const char* display_name;
+    u8 min_targets;
+    u8 max_targets;
+    CardEnhancement target_enhancement;
+    bool enabled;
+    bool can_use_in_pack;
+} TarotInfo;
+
 typedef enum PackOptionType
 {
     PACK_OPTION_NONE,
@@ -87,7 +140,7 @@ typedef struct PackOption
     {
         JokerObject* joker;
         PlanetType planet;
-        int tarot_id;
+        TarotType tarot;
         int spectral_id;
         // CardObject* card; // reserved
     };
@@ -149,5 +202,42 @@ int pack_pick_distinct_planets(
     PlanetType* out_planets,
     PackRngFunc rng
 );
+
+/**
+ * @brief Pure helper: pick `count` distinct Tarot cards that are enabled and
+ * pack-usable, writing them to `out_tarots`.
+ *
+ * @param count       Number of distinct Tarot cards to pick.
+ * @param out_tarots  Destination array of size at least `count`.
+ * @param rng         Pointer to a function returning a non-negative int. Lets
+ *                    tests inject deterministic randomness.
+ * @return Number of Tarot cards actually written. May be less than `count` if
+ *         fewer enabled pack-usable Tarot cards exist.
+ */
+int pack_pick_distinct_tarots(
+    int count,
+    TarotType* out_tarots,
+    PackRngFunc rng
+);
+
+/**
+ * @brief Look up static Tarot metadata.
+ */
+const TarotInfo* tarot_get_info(TarotType type);
+
+/**
+ * @brief Get a Tarot display name.
+ */
+const char* tarot_get_display_name(TarotType type);
+
+/**
+ * @brief Validate whether a target count satisfies a Tarot's target range.
+ */
+bool tarot_validate_target_count(TarotType type, int target_count);
+
+/**
+ * @brief Get the enhancement applied by an enhancement Tarot.
+ */
+CardEnhancement tarot_get_target_enhancement(TarotType type);
 
 #endif // PACK_H

@@ -14,7 +14,17 @@ Recommended prerequisites:
 
 ## Current State
 
-There is no consumable model, consumable slots, card-targeting UI, or tarot registry.
+There is no consumable inventory or delayed-use consumable model. A first-pass Tarot registry now exists in `include/pack.h`/`source/pack.c`, and Arcana Packs can generate immediate-use Tarot options through `GAME_STATE_PACK_OPEN`.
+
+Implemented immediate-use Arcana Tarots:
+
+- The Empress: selected target cards become Mult Cards.
+- The Hierophant: selected target cards become Bonus Cards.
+- The Lovers: selected target card becomes Wild.
+- The Chariot: selected target card becomes Steel.
+- The Devil: selected target card becomes Gold.
+
+Justice is present in data but disabled until Glass Card scoring and break behavior are cleanly implemented.
 
 ## Requirements
 
@@ -23,8 +33,8 @@ There is no consumable model, consumable slots, card-targeting UI, or tarot regi
 - Define tarot card registry.
 - Support tarot effects that target selected cards.
 - Support tarot effects that do not require card selection.
-- Add consumable inventory slots or immediate-use pack behavior.
-- Add card-targeting UI for tarot use.
+- Add consumable inventory slots or immediate-use pack behavior. Immediate-use pack behavior is implemented for the first Arcana slice.
+- Add card-targeting UI for tarot use. A pack-open targeting substate exists for temporary card views backed by run `Card` pointers.
 - Apply card mutations persistently to the current deck.
 
 ### Non-Functional
@@ -77,21 +87,23 @@ typedef struct TarotInfo
     u8 max_targets;
     bool can_use_in_pack;
     bool can_use_from_inventory;
-    u32 (*effect)(TarotType type, CardObject** targets, int target_count);
+    CardEnhancement target_enhancement;
+    bool enabled;
+    bool can_use_in_pack;
 } TarotInfo;
 ```
 
 ## Targeting UI
 
-Add a generic card target selection mode:
+A reusable card target selection mode is started inside `GAME_STATE_PACK_OPEN`:
 
 - Enter from pack option or consumable inventory.
 - Reuse hand/card selection code where possible.
-- Show selectable cards in hand or pack-generated card row.
+- Show selectable cards in hand or pack-generated card row. Current implementation builds a temporary target row from deck, discard, and hand cards.
 - Enforce target count.
-- Confirm with A or cancel with B.
+- Confirm or cancel cleanly.
 
-For tarot that modifies cards in hand, target `CardObject`s in current hand.
+For immediate-use Arcana Tarots, target temporary `CardObject`s that wrap persistent run `Card` pointers; destroy only the temporary wrappers after apply/cancel.
 
 ## Initial Tarot Set
 
@@ -101,7 +113,7 @@ Start with simpler effects:
 - The Hierophant: selected cards become Bonus Cards.
 - The Lovers: selected card becomes Wild.
 - The Chariot: selected card becomes Steel.
-- Justice: selected card becomes Glass.
+- Justice: selected card becomes Glass. Defined but disabled until Glass break behavior is implemented.
 - The Devil: selected card becomes Gold.
 - The Star/Moon/Sun/World: convert selected cards to a suit.
 - Strength: increase rank of selected cards.
@@ -127,8 +139,8 @@ Later:
 
 Pure tests:
 
-- Target count validation.
-- Enhancement tarot sets correct card enhancement.
+- Target count validation. Implemented for first-pass Tarot metadata.
+- Enhancement tarot sets correct card enhancement. Currently covered through card enhancement helper tests and pack metadata tests; gameplay application still needs emulator/manual validation.
 - Suit tarot sets correct suit.
 - Destroy tarot removes card from run deck/hand correctly.
 - Strength wraps or caps ranks according to chosen rules.
@@ -143,10 +155,9 @@ Manual tests:
 ## Milestones
 
 1. Add consumable and tarot enums.
-2. Add tarot registry.
-3. Add generic card-targeting mode.
-4. Implement simple enhancement/suit tarots.
+2. Add tarot registry. Complete for first-pass immediate-use Tarots in pack data.
+3. Add generic card-targeting mode. Started for Arcana Pack temporary target-card rows.
+4. Implement simple enhancement/suit tarots. Enhancement Tarots complete for Empress, Hierophant, Lovers, Chariot, and Devil.
 5. Implement destroy/rank/copy tarots.
 6. Add inventory behavior.
 7. Add remaining generation/economy tarots.
-

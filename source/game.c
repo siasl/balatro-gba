@@ -477,6 +477,7 @@ static const Rect MAIN_MENU_TEST_OPTIONS_RECT = {64,    136,    176,       144  
 static const Rect PACK_OPEN_TITLE_TEXT_RECT = {72,      8,      240,       16       };
 static const Rect PACK_OPEN_DETAIL_TEXT_RECT = {88,     48,     224,       56       };
 static const Rect PACK_OPEN_TEXT_CLEAR_RECT = {72,      0,      240,       64       };
+static const Rect PACK_OPEN_OPTION_TEXT_RECT = {72,     56,     240,       128      };
 static const Rect PACK_OPEN_SKIP_BTN_SRC_RECT = {16,    29,     18,        30       };
 static const BG_POINT PACK_OPEN_SKIP_BTN_POS = {16,     17};
 static const Rect PACK_OPEN_SKIP_CURSOR_RECT = {112,    128,    144,       152      };
@@ -4742,10 +4743,18 @@ static void show_pack_info(PackType pack_type, PackSize pack_size, int price)
         return;
     }
 
-    const char* line_1 =
-        (pack_type == PACK_CELESTIAL) ? "Choose Planet" : "Choose Joker";
-    const char* line_2 =
-        (pack_type == PACK_CELESTIAL) ? "Levels a hand" : "Adds to jokers";
+    const char* line_1 = "Choose Joker";
+    const char* line_2 = "Adds to jokers";
+    if (pack_type == PACK_CELESTIAL)
+    {
+        line_1 = "Choose Planet";
+        line_2 = "Levels a hand";
+    }
+    else if (pack_type == PACK_ARCANA)
+    {
+        line_1 = "Choose Tarot";
+        line_2 = "Enhances cards";
+    }
 
     draw_joker_info_background();
     tte_erase_rect_wrapper(JOKER_INFO_TEXT_RECT);
@@ -4821,13 +4830,13 @@ static void game_shop_create_items(void)
 {
     tte_erase_rect_wrapper(SHOP_PRICES_TEXT_RECT);
 
-    if (no_avail_jokers())
-        return;
-
     shop_items_clear(false);
 
     for (int i = 0; i < MAX_SHOP_JOKERS; i++)
     {
+        if (no_avail_jokers())
+            break;
+
         int joker_id = 0;
 #ifdef TEST_JOKER_ID0 // Allow defining an ID for a joker to always appear in shop and be tested
         if (is_shop_joker_avail(TEST_JOKER_ID0))
@@ -4879,7 +4888,9 @@ static void game_shop_create_items(void)
 
     for (int i = 0; i < MAX_SHOP_PACKS; i++)
     {
-        PackType pack_type = (random() % 2 == 0) ? PACK_BUFFOON : PACK_CELESTIAL;
+        int pack_roll = random() % 3;
+        PackType pack_type =
+            (pack_roll == 0) ? PACK_BUFFOON : (pack_roll == 1) ? PACK_CELESTIAL : PACK_ARCANA;
         ShopItem* pack_item = shop_item_new_pack(pack_type, PACK_SIZE_NORMAL);
         SpriteObject* pack_sprite_object = shop_item_get_sprite_object(pack_item);
         if (pack_item == NULL || pack_sprite_object == NULL)
@@ -5778,6 +5789,7 @@ enum GamePackOpenStates
 {
     PACK_OPEN_INTRO,
     PACK_OPEN_PICKING,
+    PACK_OPEN_TARGETING,
     PACK_OPEN_EXIT,
     PACK_OPEN_MAX
 };
@@ -5785,10 +5797,16 @@ enum GamePackOpenStates
 static PackInfo _current_pack;
 static PackOption _pack_options[PACK_OPEN_MAX_OPTIONS];
 static JokerObject* _pack_planet_option_objects[PACK_OPEN_MAX_OPTIONS];
+static CardObject* _pack_target_objects[MAX_HAND_SIZE];
+static bool _pack_target_selected[MAX_HAND_SIZE];
 static int _pack_options_count = 0;
 static int _pack_picks_remaining = 0;
 static int _pack_selection_idx = 0;
 static bool _pack_skip_selected = false;
+static TarotType _pack_pending_tarot = TAROT_MAX;
+static int _pack_target_selection_idx = 0;
+static int _pack_target_count = 0;
+static int _pack_target_options_count = 0;
 
 // Random source used by the pure pick helper, wired to the game's random()
 // in non-test builds.
@@ -5799,6 +5817,7 @@ static int s_pack_random(void)
 }
 
 static void s_pack_clear_text(void);
+static void s_pack_refresh_ui(void);
 
 // Hide all currently-shop-resident sprites so they do not bleed into the
 // pack-open view, and unhide them on exit. This is intentionally minimal
@@ -5850,11 +5869,69 @@ static void s_pack_clear_options(void)
     s_pack_clear_text();
 }
 
+static void s_pack_destroy_target_objects(void)
+{
+    for (int i = 0; i < _pack_target_options_count; i++)
+    {
+        if (_pack_target_objects[i] != NULL)
+        {
+            card_object_destroy(&_pack_target_objects[i]);
+        }
+        _pack_target_selected[i] = false;
+    }
+
+    _pack_target_options_count = 0;
+    _pack_target_count = 0;
+    _pack_target_selection_idx = 0;
+}
+
 static void s_pack_clear_text(void)
 {
     tte_erase_rect_wrapper(SHOP_PRICES_TEXT_RECT);
     tte_erase_rect_wrapper(PACK_OPEN_TEXT_CLEAR_RECT);
+    tte_erase_rect_wrapper(PACK_OPEN_OPTION_TEXT_RECT);
     tte_erase_rect_wrapper(PACK_OPEN_SKIP_CURSOR_RECT);
+}
+
+static bool s_pack_option_is_pickable(int option_idx)
+{
+    if (option_idx < 0 || option_idx >= _pack_options_count)
+        return false;
+
+    PackOption* opt = &_pack_options[option_idx];
+    switch (opt->type)
+    {
+        case PACK_OPTION_JOKER:
+            return opt->joker != NULL;
+        case PACK_OPTION_PLANET:
+        case PACK_OPTION_TAROT:
+            return true;
+        default:
+            return false;
+    }
+}
+
+static void s_pack_clamp_selection_to_pickable(void)
+{
+    if (_pack_options_count <= 0)
+        return;
+
+    if (_pack_selection_idx < 0)
+        _pack_selection_idx = 0;
+    if (_pack_selection_idx >= _pack_options_count)
+        _pack_selection_idx = _pack_options_count - 1;
+
+    if (s_pack_option_is_pickable(_pack_selection_idx))
+        return;
+
+    for (int i = 0; i < _pack_options_count; i++)
+    {
+        if (s_pack_option_is_pickable(i))
+        {
+            _pack_selection_idx = i;
+            return;
+        }
+    }
 }
 
 static SpriteObject* s_pack_get_option_sprite_object(int option_idx)
@@ -5928,6 +6005,7 @@ static void s_pack_draw_skip_cursor(void)
 static void s_pack_draw_planet_options_text(void)
 {
     tte_erase_rect_wrapper(PACK_OPEN_TEXT_CLEAR_RECT);
+    tte_erase_rect_wrapper(PACK_OPEN_OPTION_TEXT_RECT);
 
     const char* selected_planet_name = "Planet";
     const char* selected_hand_name = "Hand";
@@ -5983,13 +6061,258 @@ static void s_pack_draw_planet_options_text(void)
     );
 }
 
+static void s_pack_draw_tarot_options_text(void)
+{
+    tte_erase_rect_wrapper(PACK_OPEN_TEXT_CLEAR_RECT);
+    tte_erase_rect_wrapper(PACK_OPEN_OPTION_TEXT_RECT);
+
+    char pack_line[32];
+    snprintf(
+        pack_line,
+        sizeof(pack_line),
+        "%s Pick %d",
+        pack_get_display_name(_current_pack.type, _current_pack.size),
+        _pack_picks_remaining
+    );
+
+    Rect pack_line_rect = PACK_OPEN_TITLE_TEXT_RECT;
+    update_text_rect_to_center_str(&pack_line_rect, pack_line, SCREEN_LEFT);
+    tte_printf(
+        "#{P:%d,%d; cx:0x%X000}%s",
+        pack_line_rect.left,
+        pack_line_rect.top,
+        TTE_WHITE_PB,
+        pack_line
+    );
+
+    for (int i = 0; i < _pack_options_count; i++)
+    {
+        if (_pack_options[i].type != PACK_OPTION_TAROT)
+            continue;
+
+        const char* name = tarot_get_display_name(_pack_options[i].tarot);
+        int text_color = (!_pack_skip_selected && i == _pack_selection_idx) ? TTE_YELLOW_PB
+                                                                            : TTE_WHITE_PB;
+        tte_printf(
+            "#{P:%d,%d; cx:0x%X000}%c %s",
+            PACK_OPEN_OPTION_TEXT_RECT.left,
+            PACK_OPEN_OPTION_TEXT_RECT.top + i * TILE_SIZE,
+            text_color,
+            (!_pack_skip_selected && i == _pack_selection_idx) ? '>' : ' ',
+            name
+        );
+    }
+}
+
+static void s_pack_clear_target_selection(void)
+{
+    for (int i = 0; i < MAX_HAND_SIZE; i++)
+    {
+        _pack_target_selected[i] = false;
+    }
+
+    for (int i = 0; i < _pack_target_options_count; i++)
+    {
+        if (_pack_target_objects[i] != NULL)
+        {
+            card_object_set_selected(_pack_target_objects[i], false);
+            sprite_object_set_focus(_pack_target_objects[i]->sprite_object, false);
+        }
+    }
+    _pack_target_count = 0;
+}
+
+static bool s_pack_add_target_card(Card* card)
+{
+    if (card == NULL || _pack_target_options_count >= MAX_HAND_SIZE)
+        return false;
+
+    CardObject* card_object = card_object_new(card);
+    if (card_object == NULL)
+        return false;
+
+    int target_idx = _pack_target_options_count++;
+    _pack_target_objects[target_idx] = card_object;
+    card_object_set_sprite(card_object, target_idx);
+    return true;
+}
+
+static int s_pack_create_tarot_target_objects(void)
+{
+    s_pack_destroy_target_objects();
+
+    for (int i = deck_top; i >= 0 && _pack_target_options_count < hand_size; i--)
+    {
+        s_pack_add_target_card(deck[i]);
+    }
+
+    for (int i = discard_top; i >= 0 && _pack_target_options_count < hand_size; i--)
+    {
+        s_pack_add_target_card(discard_pile[i]);
+    }
+
+    for (int i = hand_top; i >= 0 && _pack_target_options_count < hand_size; i--)
+    {
+        if (hand[i] != NULL)
+        {
+            s_pack_add_target_card(hand[i]->card);
+        }
+    }
+
+    return _pack_target_options_count;
+}
+
+static void s_pack_draw_tarot_target_text(void)
+{
+    tte_erase_rect_wrapper(PACK_OPEN_TEXT_CLEAR_RECT);
+    tte_erase_rect_wrapper(PACK_OPEN_OPTION_TEXT_RECT);
+
+    const TarotInfo* info = tarot_get_info(_pack_pending_tarot);
+    const char* name = tarot_get_display_name(_pack_pending_tarot);
+    int min_targets = info ? info->min_targets : 0;
+    int max_targets = info ? info->max_targets : 0;
+
+    char title_line[32];
+    char detail_line[40];
+    snprintf(title_line, sizeof(title_line), "%s", name);
+    snprintf(
+        detail_line,
+        sizeof(detail_line),
+        "Targets %d/%d-%d",
+        _pack_target_count,
+        min_targets,
+        max_targets
+    );
+
+    Rect title_rect = PACK_OPEN_TITLE_TEXT_RECT;
+    Rect detail_rect = PACK_OPEN_DETAIL_TEXT_RECT;
+    update_text_rect_to_center_str(&title_rect, title_line, SCREEN_LEFT);
+    update_text_rect_to_center_str(&detail_rect, detail_line, SCREEN_LEFT);
+
+    tte_printf(
+        "#{P:%d,%d; cx:0x%X000}%s",
+        title_rect.left,
+        title_rect.top,
+        TTE_WHITE_PB,
+        title_line
+    );
+    tte_printf(
+        "#{P:%d,%d; cx:0x%X000}%s",
+        detail_rect.left,
+        detail_rect.top,
+        tarot_validate_target_count(_pack_pending_tarot, _pack_target_count) ? TTE_YELLOW_PB
+                                                                              : TTE_WHITE_PB,
+        detail_line
+    );
+}
+
+static void s_pack_update_target_card_layout(void)
+{
+    if (_pack_target_options_count <= 0)
+        return;
+
+    int selected_idx = _pack_target_selection_idx;
+    for (int i = 0; i < _pack_target_options_count; i++)
+    {
+        CardObject* card_object = _pack_target_objects[i];
+        if (card_object == NULL)
+            continue;
+
+        FIXED hand_x = int2fx(HAND_START_POS.x) +
+                       (int2fx(i) - int2fx(_pack_target_options_count - 1) / 2) *
+                           -HAND_SPACING_LUT[_pack_target_options_count - 1];
+        FIXED hand_y = int2fx(HAND_START_POS.y);
+        bool focused = (i == selected_idx);
+
+        if (_pack_target_selected[i])
+        {
+            hand_y -= int2fx(focused ? CARD_FOCUSED_SEL_Y : CARD_UNFOCUSED_SEL_Y);
+        }
+        else if (focused)
+        {
+            hand_y -= int2fx(CARD_FOCUSED_UNSEL_Y);
+        }
+
+        card_object->sprite_object->tx = hand_x;
+        card_object->sprite_object->ty = hand_y;
+        sprite_object_set_focus(card_object->sprite_object, focused);
+        card_object_update(card_object);
+    }
+}
+
+static bool s_pack_enter_tarot_targeting(TarotType tarot)
+{
+    if (s_pack_create_tarot_target_objects() == 0)
+    {
+        tte_erase_rect_wrapper(PACK_OPEN_DETAIL_TEXT_RECT);
+        tte_printf(
+            "#{P:%d,%d; cx:0x%X000}No cards to target",
+            PACK_OPEN_DETAIL_TEXT_RECT.left,
+            PACK_OPEN_DETAIL_TEXT_RECT.top,
+            TTE_WHITE_PB
+        );
+        return false;
+    }
+
+    _pack_pending_tarot = tarot;
+    _pack_target_selection_idx = 0;
+    s_pack_clear_target_selection();
+    s_pack_draw_tarot_target_text();
+    s_pack_update_target_card_layout();
+    state_info[GAME_STATE_PACK_OPEN].substate = PACK_OPEN_TARGETING;
+    return true;
+}
+
+static void s_pack_apply_pending_tarot(void)
+{
+    if (!tarot_validate_target_count(_pack_pending_tarot, _pack_target_count))
+        return;
+
+    CardEnhancement enhancement = tarot_get_target_enhancement(_pack_pending_tarot);
+    for (int i = 0; i < _pack_target_options_count; i++)
+    {
+        if (_pack_target_objects[i] != NULL && _pack_target_selected[i])
+        {
+            card_set_enhancement(_pack_target_objects[i]->card, enhancement);
+        }
+    }
+
+    PackOption* opt = &_pack_options[_pack_selection_idx];
+    if (opt->type == PACK_OPTION_TAROT && opt->tarot == _pack_pending_tarot)
+    {
+        opt->type = PACK_OPTION_NONE;
+    }
+
+    if (_pack_picks_remaining > 0)
+        _pack_picks_remaining--;
+
+    s_pack_destroy_target_objects();
+    _pack_pending_tarot = TAROT_MAX;
+
+    if (_pack_picks_remaining == 0)
+    {
+        state_info[GAME_STATE_PACK_OPEN].substate = PACK_OPEN_EXIT;
+    }
+    else
+    {
+        s_pack_clamp_selection_to_pickable();
+        state_info[GAME_STATE_PACK_OPEN].substate = PACK_OPEN_PICKING;
+        s_pack_refresh_ui();
+    }
+}
+
 static void s_pack_refresh_ui(void)
 {
+    s_pack_clamp_selection_to_pickable();
     s_pack_update_focus();
     s_pack_draw_skip_cursor();
     if (_current_pack.type == PACK_CELESTIAL)
     {
         s_pack_draw_planet_options_text();
+    }
+    else if (_current_pack.type == PACK_ARCANA)
+    {
+        s_pack_draw_tarot_options_text();
     }
 }
 
@@ -6006,6 +6329,12 @@ static void game_pack_open_on_init(GameVariables* vars)
     _pack_selection_idx = 0;
     _pack_skip_selected = false;
     _pack_picks_remaining = _current_pack.picks_allowed;
+    _pack_pending_tarot = TAROT_MAX;
+    _pack_target_selection_idx = 0;
+    _pack_target_count = 0;
+    _pack_target_options_count = 0;
+    memset(_pack_target_selected, 0, sizeof(_pack_target_selected));
+    memset(_pack_target_objects, 0, sizeof(_pack_target_objects));
     memset(_pack_planet_option_objects, 0, sizeof(_pack_planet_option_objects));
 
     int n = _current_pack.options_count;
@@ -6023,6 +6352,17 @@ static void game_pack_open_on_init(GameVariables* vars)
             opt->planet = picked_planets[i];
             _pack_planet_option_objects[_pack_options_count - 1] =
                 joker_object_new_planet_card(picked_planets[i]);
+        }
+    }
+    else if (_current_pack.type == PACK_ARCANA)
+    {
+        TarotType picked_tarots[PACK_OPEN_MAX_OPTIONS] = {0};
+        int picked = pack_pick_distinct_tarots(n, picked_tarots, s_pack_random);
+        for (int i = 0; i < picked; i++)
+        {
+            PackOption* opt = &_pack_options[_pack_options_count++];
+            opt->type = PACK_OPTION_TAROT;
+            opt->tarot = picked_tarots[i];
         }
     }
     else
@@ -6097,13 +6437,20 @@ static void game_pack_open_on_update(GameVariables* vars)
         }
         else if (!_pack_skip_selected && key_hit(KEY_LEFT) && _pack_selection_idx > 0)
         {
-            _pack_selection_idx--;
+            do
+            {
+                _pack_selection_idx--;
+            } while (_pack_selection_idx > 0 && !s_pack_option_is_pickable(_pack_selection_idx));
             s_pack_refresh_ui();
             play_sfx(SFX_BUTTON, MM_BASE_PITCH_RATE, BUTTON_SFX_VOLUME);
         }
         else if (!_pack_skip_selected && key_hit(KEY_RIGHT) && _pack_selection_idx < _pack_options_count - 1)
         {
-            _pack_selection_idx++;
+            do
+            {
+                _pack_selection_idx++;
+            } while (_pack_selection_idx < _pack_options_count - 1 &&
+                     !s_pack_option_is_pickable(_pack_selection_idx));
             s_pack_refresh_ui();
             play_sfx(SFX_BUTTON, MM_BASE_PITCH_RATE, BUTTON_SFX_VOLUME);
         }
@@ -6143,9 +6490,21 @@ static void game_pack_open_on_update(GameVariables* vars)
             {
                 if (hand_level_upgrade_for_planet(opt->planet))
                 {
+                    if (_pack_planet_option_objects[_pack_selection_idx] != NULL)
+                    {
+                        joker_object_destroy(&_pack_planet_option_objects[_pack_selection_idx]);
+                    }
                     opt->type = PACK_OPTION_NONE;
                     if (_pack_picks_remaining > 0)
                         _pack_picks_remaining--;
+                }
+            }
+            else if (opt->type == PACK_OPTION_TAROT)
+            {
+                if (s_pack_enter_tarot_targeting(opt->tarot))
+                {
+                    play_sfx(SFX_BUTTON, MM_BASE_PITCH_RATE, BUTTON_SFX_VOLUME);
+                    return;
                 }
             }
 
@@ -6170,6 +6529,60 @@ static void game_pack_open_on_update(GameVariables* vars)
             state_info[GAME_STATE_PACK_OPEN].substate = PACK_OPEN_EXIT;
         }
     }
+    else if (substate == PACK_OPEN_TARGETING)
+    {
+        s_pack_update_target_card_layout();
+
+        if (key_hit(KEY_LEFT) && _pack_target_selection_idx > 0)
+        {
+            _pack_target_selection_idx--;
+            s_pack_update_target_card_layout();
+            play_sfx(SFX_CARD_FOCUS, MM_BASE_PITCH_RATE, SFX_DEFAULT_VOLUME);
+        }
+        else if (key_hit(KEY_RIGHT) && _pack_target_selection_idx < _pack_target_options_count - 1)
+        {
+            _pack_target_selection_idx++;
+            s_pack_update_target_card_layout();
+            play_sfx(SFX_CARD_FOCUS, MM_BASE_PITCH_RATE, SFX_DEFAULT_VOLUME);
+        }
+        else if (key_hit(SELECT_CARD) && _pack_target_objects[_pack_target_selection_idx] != NULL)
+        {
+            const TarotInfo* info = tarot_get_info(_pack_pending_tarot);
+            int max_targets = info ? info->max_targets : 0;
+            if (_pack_target_selected[_pack_target_selection_idx])
+            {
+                _pack_target_selected[_pack_target_selection_idx] = false;
+                card_object_set_selected(_pack_target_objects[_pack_target_selection_idx], false);
+                _pack_target_count--;
+                play_sfx(SFX_CARD_DESELECT, MM_BASE_PITCH_RATE, SFX_DEFAULT_VOLUME);
+            }
+            else if (_pack_target_count < max_targets)
+            {
+                _pack_target_selected[_pack_target_selection_idx] = true;
+                card_object_set_selected(_pack_target_objects[_pack_target_selection_idx], true);
+                _pack_target_count++;
+                play_sfx(SFX_CARD_SELECT, MM_BASE_PITCH_RATE, SFX_DEFAULT_VOLUME);
+            }
+            s_pack_draw_tarot_target_text();
+            s_pack_update_target_card_layout();
+        }
+        else if (key_hit(KEY_START) || key_hit(PLAY_HAND_KEY))
+        {
+            if (tarot_validate_target_count(_pack_pending_tarot, _pack_target_count))
+            {
+                play_sfx(SFX_BUTTON, MM_BASE_PITCH_RATE, BUTTON_SFX_VOLUME);
+                s_pack_apply_pending_tarot();
+            }
+        }
+        else if (key_hit(DESELECT_CARDS) || key_hit(KEY_SELECT))
+        {
+            s_pack_destroy_target_objects();
+            _pack_pending_tarot = TAROT_MAX;
+            state_info[GAME_STATE_PACK_OPEN].substate = PACK_OPEN_PICKING;
+            s_pack_refresh_ui();
+            play_sfx(SFX_BUTTON, MM_BASE_PITCH_RATE, BUTTON_SFX_VOLUME);
+        }
+    }
     else if (substate == PACK_OPEN_EXIT)
     {
         state_info[GAME_STATE_PACK_OPEN].substate = PACK_OPEN_MAX;
@@ -6190,6 +6603,8 @@ static void game_pack_open_on_update(GameVariables* vars)
 
 static void game_pack_open_on_exit(GameVariables* vars)
 {
+    s_pack_destroy_target_objects();
+
     // Destroy any remaining option jokers and return their IDs to the
     // availability bitset. The picked option (if any) was already detached
     // from _pack_options during PACK_OPEN_PICKING.

@@ -5,7 +5,8 @@
 #include <stddef.h>
 
 // Static pack info table. Prices/counts mirror Balatro's pack values:
-// Buffoon normal/jumbo/mega are 2/4/4 options; Celestial are 3/5/5 options.
+// Buffoon normal/jumbo/mega are 2/4/4 options; Celestial and Arcana are
+// 3/5/5 options.
 static const PackInfo s_pack_infos[] = {
     {PACK_BUFFOON,   PACK_SIZE_NORMAL, 2, 1, 4},
     {PACK_BUFFOON,   PACK_SIZE_JUMBO,  4, 1, 6},
@@ -13,9 +14,82 @@ static const PackInfo s_pack_infos[] = {
     {PACK_CELESTIAL, PACK_SIZE_NORMAL, 3, 1, 4},
     {PACK_CELESTIAL, PACK_SIZE_JUMBO,  5, 1, 6},
     {PACK_CELESTIAL, PACK_SIZE_MEGA,   5, 2, 8},
+    {PACK_ARCANA,    PACK_SIZE_NORMAL, 3, 1, 4},
+    {PACK_ARCANA,    PACK_SIZE_JUMBO,  5, 1, 6},
+    {PACK_ARCANA,    PACK_SIZE_MEGA,   5, 2, 8},
 };
 
 #define PACK_INFOS_COUNT ((int)(sizeof(s_pack_infos) / sizeof(s_pack_infos[0])))
+
+static const TarotInfo s_tarot_infos[TAROT_MAX] = {
+    [TAROT_FOOL] = {
+        TAROT_FOOL, "The Fool", 0, 0, CARD_ENHANCEMENT_NONE, false, false
+    },
+    [TAROT_MAGICIAN] = {
+        TAROT_MAGICIAN, "The Magician", 0, 0, CARD_ENHANCEMENT_LUCKY, false, false
+    },
+    [TAROT_HIGH_PRIESTESS] = {
+        TAROT_HIGH_PRIESTESS, "The High Priestess", 0, 0, CARD_ENHANCEMENT_NONE, false, false
+    },
+    [TAROT_EMPRESS] = {
+        TAROT_EMPRESS, "The Empress", 1, 2, CARD_ENHANCEMENT_MULT, true, true
+    },
+    [TAROT_EMPEROR] = {
+        TAROT_EMPEROR, "The Emperor", 0, 0, CARD_ENHANCEMENT_NONE, false, false
+    },
+    [TAROT_HIEROPHANT] = {
+        TAROT_HIEROPHANT, "The Hierophant", 1, 2, CARD_ENHANCEMENT_BONUS, true, true
+    },
+    [TAROT_LOVERS] = {
+        TAROT_LOVERS, "The Lovers", 1, 1, CARD_ENHANCEMENT_WILD, true, true
+    },
+    [TAROT_CHARIOT] = {
+        TAROT_CHARIOT, "The Chariot", 1, 1, CARD_ENHANCEMENT_STEEL, true, true
+    },
+    [TAROT_JUSTICE] = {
+        // Disabled until Glass break behavior has a clean model/scoring hook.
+        TAROT_JUSTICE, "Justice", 1, 1, CARD_ENHANCEMENT_GLASS, false, false
+    },
+    [TAROT_HERMIT] = {
+        TAROT_HERMIT, "The Hermit", 0, 0, CARD_ENHANCEMENT_NONE, false, false
+    },
+    [TAROT_WHEEL_OF_FORTUNE] = {
+        TAROT_WHEEL_OF_FORTUNE, "The Wheel of Fortune", 0, 0, CARD_ENHANCEMENT_NONE, false, false
+    },
+    [TAROT_STRENGTH] = {
+        TAROT_STRENGTH, "Strength", 0, 0, CARD_ENHANCEMENT_NONE, false, false
+    },
+    [TAROT_HANGED_MAN] = {
+        TAROT_HANGED_MAN, "The Hanged Man", 0, 0, CARD_ENHANCEMENT_NONE, false, false
+    },
+    [TAROT_DEATH] = {
+        TAROT_DEATH, "Death", 0, 0, CARD_ENHANCEMENT_NONE, false, false
+    },
+    [TAROT_TEMPERANCE] = {
+        TAROT_TEMPERANCE, "Temperance", 0, 0, CARD_ENHANCEMENT_NONE, false, false
+    },
+    [TAROT_DEVIL] = {
+        TAROT_DEVIL, "The Devil", 1, 1, CARD_ENHANCEMENT_GOLD, true, true
+    },
+    [TAROT_TOWER] = {
+        TAROT_TOWER, "The Tower", 0, 0, CARD_ENHANCEMENT_STONE, false, false
+    },
+    [TAROT_STAR] = {
+        TAROT_STAR, "The Star", 0, 0, CARD_ENHANCEMENT_NONE, false, false
+    },
+    [TAROT_MOON] = {
+        TAROT_MOON, "The Moon", 0, 0, CARD_ENHANCEMENT_NONE, false, false
+    },
+    [TAROT_SUN] = {
+        TAROT_SUN, "The Sun", 0, 0, CARD_ENHANCEMENT_NONE, false, false
+    },
+    [TAROT_JUDGEMENT] = {
+        TAROT_JUDGEMENT, "Judgement", 0, 0, CARD_ENHANCEMENT_NONE, false, false
+    },
+    [TAROT_WORLD] = {
+        TAROT_WORLD, "The World", 0, 0, CARD_ENHANCEMENT_NONE, false, false
+    },
+};
 
 const PackInfo* pack_get_info(PackType type, PackSize size)
 {
@@ -48,6 +122,16 @@ const char* pack_get_display_name(PackType type, PackSize size)
             case PACK_SIZE_NORMAL: return "Celestial Pack";
             case PACK_SIZE_JUMBO:  return "Jumbo Celestial";
             case PACK_SIZE_MEGA:   return "Mega Celestial";
+            default: break;
+        }
+    }
+    else if (type == PACK_ARCANA)
+    {
+        switch (size)
+        {
+            case PACK_SIZE_NORMAL: return "Arcana Pack";
+            case PACK_SIZE_JUMBO:  return "Jumbo Arcana";
+            case PACK_SIZE_MEGA:   return "Mega Arcana";
             default: break;
         }
     }
@@ -122,4 +206,77 @@ int pack_pick_distinct_planets(
     }
 
     return picked;
+}
+
+int pack_pick_distinct_tarots(
+    int count,
+    TarotType* out_tarots,
+    PackRngFunc rng
+)
+{
+    if (out_tarots == NULL || rng == NULL || count <= 0)
+    {
+        return 0;
+    }
+
+    TarotType avail_tarots[TAROT_MAX];
+    int avail_count = 0;
+    for (int i = 0; i < TAROT_MAX; i++)
+    {
+        const TarotInfo* info = tarot_get_info((TarotType)i);
+        if (info != NULL && info->enabled && info->can_use_in_pack)
+        {
+            avail_tarots[avail_count++] = (TarotType)i;
+        }
+    }
+
+    int picked = 0;
+    while (picked < count && avail_count > 0)
+    {
+        int idx = rng() % avail_count;
+        out_tarots[picked++] = avail_tarots[idx];
+        avail_tarots[idx] = avail_tarots[avail_count - 1];
+        avail_count--;
+    }
+
+    return picked;
+}
+
+const TarotInfo* tarot_get_info(TarotType type)
+{
+    if (type < 0 || type >= TAROT_MAX)
+    {
+        return NULL;
+    }
+    return &s_tarot_infos[type];
+}
+
+const char* tarot_get_display_name(TarotType type)
+{
+    const TarotInfo* info = tarot_get_info(type);
+    if (info == NULL)
+    {
+        return "Tarot";
+    }
+    return info->display_name;
+}
+
+bool tarot_validate_target_count(TarotType type, int target_count)
+{
+    const TarotInfo* info = tarot_get_info(type);
+    if (info == NULL || !info->enabled)
+    {
+        return false;
+    }
+    return target_count >= info->min_targets && target_count <= info->max_targets;
+}
+
+CardEnhancement tarot_get_target_enhancement(TarotType type)
+{
+    const TarotInfo* info = tarot_get_info(type);
+    if (info == NULL)
+    {
+        return CARD_ENHANCEMENT_NONE;
+    }
+    return info->target_enhancement;
 }

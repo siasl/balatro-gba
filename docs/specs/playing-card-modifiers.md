@@ -14,13 +14,16 @@ Relevant files:
 - `source/hand_analysis.c`
 - `source/joker_effects.c`
 
-`Card` currently stores only:
+`Card` now stores persistent modifier fields:
 
 ```c
 typedef struct Card
 {
     u8 suit;
     u8 rank;
+    u8 enhancement;
+    u8 edition;
+    u8 seal;
 } Card;
 ```
 
@@ -40,7 +43,7 @@ typedef struct Card
 - Keep card copy/destroy behavior straightforward.
 - Make modifier scoring order explicit.
 
-## Proposed Data Model
+## Current Data Model
 
 In `include/card.h`:
 
@@ -104,12 +107,12 @@ Recommended order:
 
 Start with:
 
-- Bonus Card: +chips when scored.
-- Mult Card: +mult when scored.
-- Wild Card: counts as any suit for flush/debuff purposes.
+- Bonus Card: +chips when scored. Implemented.
+- Mult Card: +mult when scored. Implemented.
+- Wild Card: counts as any suit for flush/debuff purposes. Implemented.
 - Glass Card: XMult when scored, chance to break later.
-- Steel Card: XMult while held.
-- Gold Card: money at round end while held.
+- Steel Card: XMult while held. Implemented.
+- Gold Card: money at round end while held. Implemented.
 
 Later:
 
@@ -136,6 +139,7 @@ Stone Card:
 Minimum:
 
 - Modified cards can use the same base sprite with a small text/icon marker, palette tint, or alternate border.
+- Current implementation does not yet render enhancement-specific markers; Arcana Pack targeting mutates the underlying `Card` and relies on scoring/held/round-end behavior to reveal the effect.
 
 Long-term:
 
@@ -164,16 +168,15 @@ Pure tests:
 Manual tests:
 
 - Modified card displays a marker.
-- Modified cards survive draw/discard/shuffle.
+- Modified cards survive draw/discard/shuffle. Arcana Pack enhancement acquisition should be emulator-verified against this path.
 - Modified cards reset only on new run, not between rounds.
 
 ## Milestones
 
-1. Extend `Card` struct and initialization.
-2. Add helper APIs.
-3. Add Bonus and Mult scoring.
-4. Add Steel and Gold held/round-end behavior.
-5. Add Wild flush behavior.
+1. Extend `Card` struct and initialization. Complete.
+2. Add helper APIs. Complete.
+3. Add Bonus and Mult scoring. Complete.
+4. Add Steel and Gold held/round-end behavior. Complete.
+5. Add Wild flush behavior. Complete.
 6. Add Glass break behavior.
 7. Add editions and seals.
-

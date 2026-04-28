@@ -68,11 +68,95 @@ static void test_celestial_display_names(void)
     assert(pack_get_display_name(PACK_CELESTIAL, PACK_SIZE_MEGA) != NULL);
 }
 
+static void test_arcana_info(void)
+{
+    const PackInfo* normal = pack_get_info(PACK_ARCANA, PACK_SIZE_NORMAL);
+    assert(normal != NULL);
+    assert(normal->type == PACK_ARCANA);
+    assert(normal->size == PACK_SIZE_NORMAL);
+    assert(normal->options_count == 3);
+    assert(normal->picks_allowed == 1);
+    assert(normal->price == 4);
+
+    const PackInfo* jumbo = pack_get_info(PACK_ARCANA, PACK_SIZE_JUMBO);
+    assert(jumbo != NULL);
+    assert(jumbo->options_count == 5);
+    assert(jumbo->picks_allowed == 1);
+    assert(jumbo->price == 6);
+
+    const PackInfo* mega = pack_get_info(PACK_ARCANA, PACK_SIZE_MEGA);
+    assert(mega != NULL);
+    assert(mega->options_count == 5);
+    assert(mega->picks_allowed == 2);
+    assert(mega->price == 8);
+}
+
+static void test_arcana_display_names(void)
+{
+    assert(pack_get_display_name(PACK_ARCANA, PACK_SIZE_NORMAL) != NULL);
+    assert(pack_get_display_name(PACK_ARCANA, PACK_SIZE_JUMBO) != NULL);
+    assert(pack_get_display_name(PACK_ARCANA, PACK_SIZE_MEGA) != NULL);
+}
+
 static void test_unimplemented_pack_returns_null(void)
 {
-    assert(pack_get_info(PACK_ARCANA, PACK_SIZE_NORMAL) == NULL);
     assert(pack_get_info(PACK_SPECTRAL, PACK_SIZE_NORMAL) == NULL);
     assert(pack_get_info(PACK_STANDARD, PACK_SIZE_NORMAL) == NULL);
+}
+
+static void test_initial_tarot_info(void)
+{
+    const TarotInfo* empress = tarot_get_info(TAROT_EMPRESS);
+    assert(empress != NULL);
+    assert(empress->enabled);
+    assert(empress->can_use_in_pack);
+    assert(empress->min_targets == 1);
+    assert(empress->max_targets == 2);
+    assert(empress->target_enhancement == CARD_ENHANCEMENT_MULT);
+    assert(tarot_get_target_enhancement(TAROT_EMPRESS) == CARD_ENHANCEMENT_MULT);
+
+    const TarotInfo* hierophant = tarot_get_info(TAROT_HIEROPHANT);
+    assert(hierophant != NULL);
+    assert(hierophant->enabled);
+    assert(hierophant->min_targets == 1);
+    assert(hierophant->max_targets == 2);
+    assert(hierophant->target_enhancement == CARD_ENHANCEMENT_BONUS);
+
+    const TarotInfo* lovers = tarot_get_info(TAROT_LOVERS);
+    assert(lovers != NULL);
+    assert(lovers->enabled);
+    assert(lovers->min_targets == 1);
+    assert(lovers->max_targets == 1);
+    assert(lovers->target_enhancement == CARD_ENHANCEMENT_WILD);
+
+    const TarotInfo* chariot = tarot_get_info(TAROT_CHARIOT);
+    assert(chariot != NULL);
+    assert(chariot->enabled);
+    assert(chariot->target_enhancement == CARD_ENHANCEMENT_STEEL);
+
+    const TarotInfo* devil = tarot_get_info(TAROT_DEVIL);
+    assert(devil != NULL);
+    assert(devil->enabled);
+    assert(devil->target_enhancement == CARD_ENHANCEMENT_GOLD);
+}
+
+static void test_tarot_display_names(void)
+{
+    assert(tarot_get_display_name(TAROT_FOOL) != NULL);
+    assert(tarot_get_display_name(TAROT_HIGH_PRIESTESS) != NULL);
+    assert(tarot_get_display_name(TAROT_EMPRESS) != NULL);
+    assert(tarot_get_display_name(TAROT_WHEEL_OF_FORTUNE) != NULL);
+    assert(tarot_get_display_name(TAROT_JUDGEMENT) != NULL);
+}
+
+static void test_justice_is_disabled(void)
+{
+    const TarotInfo* justice = tarot_get_info(TAROT_JUSTICE);
+    assert(justice != NULL);
+    assert(!justice->enabled);
+    assert(!justice->can_use_in_pack);
+    assert(justice->target_enhancement == CARD_ENHANCEMENT_GLASS);
+    assert(!tarot_validate_target_count(TAROT_JUSTICE, 1));
 }
 
 static void test_pick_distinct_joker_ids_returns_distinct_avail(void)
@@ -188,19 +272,78 @@ static void test_pick_distinct_planets_handles_empty_request(void)
     assert(picked[0] == PLANET_MAX);
 }
 
+static void test_pick_distinct_tarots_returns_enabled_pack_usable_tarots(void)
+{
+    s_rng_counter = 0;
+    TarotType picked[5] = {TAROT_MAX};
+    int got = pack_pick_distinct_tarots(5, picked, rng_seq);
+    assert(got == 5);
+
+    for (int i = 0; i < got; i++)
+    {
+        const TarotInfo* info = tarot_get_info(picked[i]);
+        assert(info != NULL);
+        assert(info->enabled);
+        assert(info->can_use_in_pack);
+        assert(picked[i] != TAROT_JUSTICE);
+
+        for (int j = i + 1; j < got; j++)
+        {
+            assert(picked[i] != picked[j]);
+        }
+    }
+}
+
+static void test_pick_distinct_tarots_caps_at_enabled_count(void)
+{
+    s_rng_counter = 0;
+    TarotType picked[7];
+    for (int i = 0; i < 7; i++)
+    {
+        picked[i] = TAROT_MAX;
+    }
+
+    int got = pack_pick_distinct_tarots(7, picked, rng_seq);
+    assert(got == 5);
+    assert(picked[5] == TAROT_MAX);
+    assert(picked[6] == TAROT_MAX);
+}
+
+static void test_tarot_target_count_validation(void)
+{
+    assert(!tarot_validate_target_count(TAROT_EMPRESS, 0));
+    assert(tarot_validate_target_count(TAROT_EMPRESS, 1));
+    assert(tarot_validate_target_count(TAROT_EMPRESS, 2));
+    assert(!tarot_validate_target_count(TAROT_EMPRESS, 3));
+
+    assert(!tarot_validate_target_count(TAROT_LOVERS, 0));
+    assert(tarot_validate_target_count(TAROT_LOVERS, 1));
+    assert(!tarot_validate_target_count(TAROT_LOVERS, 2));
+
+    assert(!tarot_validate_target_count(TAROT_FOOL, 0));
+}
+
 int main(void)
 {
     test_buffoon_normal_info();
     test_buffoon_jumbo_and_mega_info();
     test_celestial_info();
     test_celestial_display_names();
+    test_arcana_info();
+    test_arcana_display_names();
     test_unimplemented_pack_returns_null();
+    test_initial_tarot_info();
+    test_tarot_display_names();
+    test_justice_is_disabled();
     test_pick_distinct_joker_ids_returns_distinct_avail();
     test_pick_distinct_joker_ids_caps_at_available_count();
     test_pick_distinct_joker_ids_handles_empty();
     test_pick_distinct_planets_returns_distinct_valid_planets();
     test_pick_distinct_planets_caps_at_planet_count();
     test_pick_distinct_planets_handles_empty_request();
+    test_pick_distinct_tarots_returns_enabled_pack_usable_tarots();
+    test_pick_distinct_tarots_caps_at_enabled_count();
+    test_tarot_target_count_validation();
     printf("All pack tests passed.\n");
     return 0;
 }

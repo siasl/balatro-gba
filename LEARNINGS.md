@@ -38,6 +38,7 @@ Use the scope ladder when deciding where a new insight belongs:
 - Add new flows as explicit states/substates when they have UI, animation, or input phases.
 - Do not block inside update functions. Advance one frame at a time through state.
 - Keep state reset and state transition code close. Bugs often come from stale static variables or lists surviving into a new run/round.
+- Temporary targeting flows inside an existing state still need their own substate and cleanup path. Clear any borrowed card selections/focus on cancel, apply, and exit so later gameplay does not inherit UI-only selection state.
 
 ## Ownership and Memory
 

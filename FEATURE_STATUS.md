@@ -2,7 +2,7 @@
 
 This document summarizes what is currently implemented in this Game Boy Advance demake and what is not yet implemented. It is based on the current repository contents, especially the game state flow in `source/game.c`, card and hand logic in `source/card.c` and `source/hand_analysis.c`, blind data in `source/blind.c`, joker behavior in `source/joker.c` and `source/joker_effects.c`, and public TODO comments in headers and source files.
 
-The project is best described as a playable minimal Balatro-style run loop rather than a full Balatro port. Core poker-hand play, scoring, blinds, cashout, a typed-item shop with joker, Buffoon Pack, and Celestial Pack support, and a subset of jokers are present. Most higher-level Balatro systems such as deck variants, consumable inventory, vouchers, Arcana/Spectral/Standard pack families, full blind behavior, collection/meta systems, and menus beyond starting/restarting are not present yet.
+The project is best described as a playable minimal Balatro-style run loop rather than a full Balatro port. Core poker-hand play, scoring, blinds, cashout, a typed-item shop with joker, Buffoon, Celestial, and first-pass Arcana Pack support, and a subset of jokers are present. Most higher-level Balatro systems such as deck variants, consumable inventory, vouchers, Spectral/Standard pack families, full blind behavior, collection/meta systems, and menus beyond starting/restarting are not present yet.
 
 ## High-Level Status
 
@@ -15,13 +15,13 @@ The project is best described as a playable minimal Balatro-style run loop rathe
 | Poker hand detection | Implemented | High Card through Flush Five are represented; hand values are now level-aware and reset per run. |
 | Scoring pipeline | Implemented | Base/current hand chips/mult, individual scoring-card chips, joker scoring phases, score accumulation animation, win/lose check. |
 | Blinds | Partially implemented | Small, Big, Boss, and Showdown blind tokens/rewards/requirements exist. Wall/Vessel score requirements, Water/Needle round limits, suit-debuff scoring for Club/Goad/Head/Window, and Eye/Mouth/Psychic hand-restriction validation are wired. |
-| Shop | Partially implemented | Shop generation/storage now uses a typed shop-item wrapper. The shop shows two joker offer slots plus a separate visible Buffoon/Celestial Pack area; vouchers, consumable inventory, and other item families are pending. |
+| Shop | Partially implemented | Shop generation/storage now uses a typed shop-item wrapper. The shop shows two joker offer slots plus a separate visible Buffoon/Celestial/Arcana Pack area; vouchers, consumable inventory, and other item families are pending. |
 | Economy | Partially implemented | Money, blind rewards, remaining-hand rewards, interest, joker prices, sell values, and reroll costs are implemented. No debt/credit-card behavior or voucher/economy modifiers. |
 | Jokers | Partially implemented | 53 joker registry entries exist, with many working effects. Most Balatro jokers are absent. |
 | Joker editions | Not implemented | Edition constants and price deltas exist, but new jokers are always base edition and edition effects are not applied. |
-| Playing card modifiers | Partially implemented | Cards store enhancement, edition, and seal fields. Bonus, Mult, Steel, Gold, and Wild have helper/scoring support, but acquisition/UI is still mostly debug-only and editions/seals are not implemented. |
-| Consumables | Partially implemented | Planet-to-hand mapping, hand-level upgrade helpers, and real Planet acquisition through Celestial Packs are implemented. Planet options use card sprites and immediately upgrade their matching hand; there is no consumable inventory. |
-| Packs | Partially implemented | Buffoon and Celestial Packs are wired through the pack data model, `GAME_STATE_PACK_OPEN`, and shop-slot integration. Pack opening uses a dedicated background with a skip button. Buffoon choices still offer jokers; Celestial choices offer distinct Planet card sprites. Arcana/Spectral/Standard packs and full pack art/tooltips are not implemented. |
+| Playing card modifiers | Partially implemented | Cards store enhancement, edition, and seal fields. Bonus, Mult, Steel, Gold, and Wild have helper/scoring support. Arcana Tarots can now acquire those enhancements immediately; editions/seals and modifier-specific card art are not implemented. |
+| Consumables | Partially implemented | Planet-to-hand mapping, hand-level upgrade helpers, real Planet acquisition through Celestial Packs, and immediate-use Tarot acquisition through Arcana Packs are implemented. There is no consumable inventory. |
+| Packs | Partially implemented | Buffoon, Celestial, and Arcana Packs are wired through the pack data model, `GAME_STATE_PACK_OPEN`, and shop-slot integration. Buffoon choices offer jokers; Celestial choices offer distinct Planet card sprites; Arcana choices are text-only Tarot rows that immediately target temporary card views backed by run `Card` pointers. Spectral/Standard packs and full pack art/tooltips are not implemented. |
 | Deck/back selection | Not implemented | Run always uses a basic 52-card deck with Red Deck-style hand/discard counts. |
 | Antes | Implemented through Ante 8 | Ante target is `MAX_ANTE` 8. Endless mode is intentionally not implemented. |
 | Audio | Implemented | Main theme and several sound effects for card actions, buttons, scoring, chips, mult, xmult, and pop transitions. Some specific money/reward sounds are TODO. |
@@ -63,12 +63,13 @@ The project is best described as a playable minimal Balatro-style run loop rathe
   - Blind reward, remaining hand reward, interest reward, and held Gold Card payout.
   - Resetting hands, discards, and score for the next blind.
 - Shop supports:
-  - Two joker offer slots plus one separate Buffoon or Celestial Pack area.
+  - Two joker offer slots plus one separate Buffoon, Celestial, or Arcana Pack area.
   - Random joker selection from currently available jokers.
   - Rarity-weighted joker rolling.
   - Buying jokers if there is room and enough money.
   - Buying Buffoon Packs, opening joker options, then returning to the same shop visit without consuming the blind.
   - Buying Celestial Packs, choosing from distinct Planet card sprites, immediately upgrading the matching hand level, then returning to the same shop visit without consuming the blind.
+  - Buying Arcana Packs, choosing from distinct text-only Tarot options, selecting required temporary card targets backed by run `Card` pointers, immediately applying the card enhancement, then returning to the same shop visit.
   - Skipping an open pack with the pack-open skip button or shortcut keys.
   - Selling owned jokers for half value.
   - Rerolling shop items with increasing reroll cost.
@@ -299,7 +300,7 @@ Implemented:
 
 Not implemented:
 
-- Pack families beyond Buffoon and Celestial Packs.
+- Pack families beyond Buffoon, Celestial, and Arcana Packs.
 - Vouchers.
 - Consumable inventory.
 - Non-joker/non-pack shop item families.
@@ -384,11 +385,11 @@ Major gameplay systems absent:
 - Full playing card enhancement acquisition/rendering.
 - Playing card seal scoring/rendering.
 - Playing card edition scoring/rendering.
-- Tarot cards.
+- Full Tarot roster and delayed-use Tarot inventory. Arcana Packs currently support only immediate-use Empress, Hierophant, Lovers, Chariot, and Devil enhancement effects.
 - Planet card inventory and delayed-use UI; current Celestial Pack choices are card sprites that apply immediately.
 - Spectral cards.
 - Vouchers.
-- Pack families beyond Buffoon and Celestial Packs.
+- Pack families beyond Buffoon, Celestial, and Arcana Packs.
 - Tags from skipped blinds.
 - Most boss blind effects.
 - Run seed entry/display.
@@ -413,7 +414,7 @@ Major gameplay systems absent:
 Card system gaps:
 
 - The deck is always initialized as a plain 52-card deck outside of the shop-test debug path.
-- Card enhancement acquisition is not exposed through normal gameplay yet.
+- Card enhancement acquisition is exposed only through the first-pass immediate-use Arcana Pack Tarots.
 - There is no card edition scoring/rendering state in gameplay.
 - There is no card seal scoring/rendering state in gameplay.
 - There is no card destruction/removal system exposed through gameplay.
@@ -428,7 +429,7 @@ Blind system gaps:
 Shop gaps:
 
 - Shop inventory is fixed to two joker offer slots plus two pack slots in one pack area.
-- Shop can generate jokers, Buffoon Packs, and Celestial Packs; vouchers, tarot, spectral, and playing-card items are pending.
+- Shop can generate jokers, Buffoon Packs, Celestial Packs, and Arcana Packs; vouchers, spectral, playing-card items, and direct consumable sales are pending.
 - Non-joker/non-pack item generation/pools are not implemented yet.
 - No full item descriptions or inspection UI beyond current joker and minimal pack summaries.
 

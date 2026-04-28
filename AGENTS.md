@@ -4,7 +4,7 @@ This file is a quick architectural map for agentic coding runs. It is meant to h
 
 ## Project Summary
 
-Balatro-GBA is a Game Boy Advance demake of Balatro written in C using devkitARM/libtonc and Maxmod. The current game is a playable minimal Balatro-style run loop: splash screen, main menu, blind selection, round play, scoring, round-end cashout, a typed-item shop with jokers and Buffoon Packs, win/lose, and restart.
+Balatro-GBA is a Game Boy Advance demake of Balatro written in C using devkitARM/libtonc and Maxmod. The current game is a playable minimal Balatro-style run loop: splash screen, main menu, blind selection, round play, scoring, round-end cashout, a typed-item shop with jokers plus Buffoon/Celestial/Arcana Packs, win/lose, and restart.
 
 It is not a full Balatro implementation yet. See `FEATURE_STATUS.md` for the current implemented/not-implemented matrix and `docs/specs/` for implementation specs for planned systems.
 
@@ -41,9 +41,9 @@ This file should stay practical. If you discover a costly invariant, workflow tr
 - Sprites have ownership. Destroying `CardObject` or `JokerObject` normally destroys its sprite object too.
 - Card array order and visual order differ. Hand selection index is converted through `hand_sel_idx_to_card_idx()`.
 - Sorting/reordering cards destroys and recreates sprites to preserve object layers.
-- Shop logic now routes through a `ShopItem` wrapper in `source/game.c`. Jokers and Buffoon Pack items are generated today; other shop families remain pending.
+- Shop logic now routes through a `ShopItem` wrapper in `source/game.c`. Jokers plus Buffoon, Celestial, and first-pass Arcana Pack items are generated today; other shop families remain pending.
 - Boss blinds exist as data/graphics with an effect metadata layer. Wall/Vessel requirements, Water/Needle limits, suit-debuff scoring, and Eye/Mouth/Psychic hand-restriction validation are wired, but most boss effects are still pending.
-- The card model includes suit/rank plus enhancement, edition, and seal fields. Bonus, Mult, Steel, Gold, and Wild helpers are wired; most modifier acquisition/rendering behavior is still pending.
+- The card model includes suit/rank plus enhancement, edition, and seal fields. Bonus, Mult, Steel, Gold, and Wild helpers are wired, and Arcana Packs can acquire those enhancements immediately; most modifier rendering behavior is still pending.
 - GBA constraints matter: prefer small static tables, predictable memory, and cheap per-frame logic.
 
 ## Engineering Style
@@ -377,7 +377,8 @@ Shop code currently lives in `source/game.c`.
 
 Current assumptions:
 
-- Shop uses typed `ShopItem` wrappers. Item kinds are `SHOP_ITEM_JOKER` and `SHOP_ITEM_PACK` (Buffoon and Celestial for now). Pack shop items use dedicated pack preview sprites (`joker == NULL`) and store `PackType`/`PackSize`.
+- Shop uses typed `ShopItem` wrappers. Item kinds are `SHOP_ITEM_JOKER` and `SHOP_ITEM_PACK` (Buffoon, Celestial, and first-pass Arcana for now). Pack shop items use dedicated pack preview sprites (`joker == NULL`) and store `PackType`/`PackSize`.
+- Arcana Pack targeting builds temporary `CardObject` views over persistent run `Card` pointers from deck/discard/hand, then destroys only the temporary wrappers after apply/cancel.
 - `MAX_SHOP_JOKERS` is 2.
 - `MAX_SHOP_PACKS` is 2, displayed side by side in the lower-right pack area.
 - Shop items are stored as `ShopItem*` in `_shop_items_list`.
@@ -584,7 +585,7 @@ Recommended implementation order:
 - Current deck max-size calculation is tailored to current 52-card/no-modifier assumptions.
 - Joker copy effects need care to avoid Blueprint/Brainstorm loops.
 - Suit-debuff blinds reuse `card_has_suit_for_scoring()`, so Wild cards are treated as debuffed by every suit boss.
-- Shop generation currently covers jokers and Buffoon Packs only, even though the storage/buy/reroll path is typed.
+- Shop generation currently covers jokers, Buffoon Packs, Celestial Packs, and first-pass Arcana Packs, even though the storage/buy/reroll path is typed for broader shop families.
 - Main menu supports the normal play path and a shop-testing shortcut. Other menu paths remain unimplemented.
 - `PAUSE_GAME` is still not a real pause menu; it is currently used as a debug Planet-upgrade shortcut during `HAND_SELECT`.
 - `PEEK_DECK` is still unimplemented.
