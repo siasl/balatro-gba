@@ -240,4 +240,9 @@ bool tarot_validate_target_count(TarotType type, int target_count);
  */
 CardEnhancement tarot_get_target_enhancement(TarotType type);
 
+/**
+ * @brief Get a short description of the effect a Tarot applies.
+ */
+const char* tarot_get_effect_description(TarotType type);
+
 #endif // PACK_H

@@ -280,3 +280,16 @@ CardEnhancement tarot_get_target_enhancement(TarotType type)
     }
     return info->target_enhancement;
 }
+
+const char* tarot_get_effect_description(TarotType type)
+{
+    switch (type)
+    {
+        case TAROT_EMPRESS:    return "Enhance 1-2 into Mult";
+        case TAROT_HIEROPHANT: return "Enhance 1-2 into Bonus";
+        case TAROT_LOVERS:     return "Enhance 1 into Wild";
+        case TAROT_CHARIOT:    return "Enhance 1 into Steel";
+        case TAROT_DEVIL:      return "Enhance 1 into Gold";
+        default:               return "";
+    }
+}

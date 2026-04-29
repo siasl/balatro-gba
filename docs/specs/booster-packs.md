@@ -174,11 +174,11 @@ Status: complete for the smallest playable immediate-use Tarot slice.
 When opened:
 
 - Generate `options_count` distinct enabled Tarots using `pack_pick_distinct_tarots()`.
-- Render options as Tarot card sprites with the highlighted Tarot name.
+- Render randomized recipient playing cards and Tarot card sprites at the same time.
 - If selected:
-  - Enter the pack-open targeting substate for Tarots that require card targets.
   - Build temporary `CardObject` views from cards in the deck, discard pile, or hand, then mutate the underlying `Card`.
-  - Enforce the Tarot's min/max target count before applying.
+  - Select recipient playing cards first, then choose the Tarot card that applies to them.
+  - Enforce the chosen Tarot's min/max target count before applying.
   - Apply Empress, Hierophant, Lovers, Chariot, and Devil as enhancement setters.
   - Remove the used Tarot option and exit once `picks_allowed` choices have been used.
 - If targeting is canceled:
