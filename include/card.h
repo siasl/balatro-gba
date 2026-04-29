@@ -7,6 +7,7 @@
 #include <tonc.h>
 
 #define MAX_CARDS           (NUM_SUITS * NUM_RANKS)
+#define MAX_RUN_CARDS       96
 #define MAX_CARDS_ON_SCREEN 16
 
 #define CARD_TID            0
