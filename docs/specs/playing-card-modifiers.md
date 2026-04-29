@@ -27,6 +27,8 @@ typedef struct Card
 } Card;
 ```
 
+First-pass Standard Packs currently generate ordinary suit/rank cards only. They leave enhancement, edition, and seal fields at their default `NONE` values, allow duplicate suit/rank cards, and transfer chosen generated cards into the discard pile so they persist into future deck shuffles.
+
 ## Requirements
 
 ### Functional
@@ -169,6 +171,7 @@ Manual tests:
 
 - Modified card displays a marker.
 - Modified cards survive draw/discard/shuffle. Arcana Pack enhancement acquisition should be emulator-verified against this path.
+- Standard Pack-added ordinary cards survive discard-pile ownership and can enter later deck shuffles.
 - Modified cards reset only on new run, not between rounds.
 
 ## Milestones

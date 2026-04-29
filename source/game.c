@@ -4756,6 +4756,11 @@ static void show_pack_info(PackType pack_type, PackSize pack_size, int price)
         line_1 = "Choose Tarot";
         line_2 = "Enhances cards";
     }
+    else if (pack_type == PACK_STANDARD)
+    {
+        line_1 = "Choose Card";
+        line_2 = "Adds to deck";
+    }
 
     draw_joker_info_background();
     tte_erase_rect_wrapper(JOKER_INFO_TEXT_RECT);
@@ -4889,10 +4894,22 @@ static void game_shop_create_items(void)
 
     for (int i = 0; i < MAX_SHOP_PACKS; i++)
     {
-        int pack_roll = random() % 3;
-        PackType pack_type =
-            (pack_roll == 0) ? PACK_BUFFOON : (pack_roll == 1) ? PACK_CELESTIAL : PACK_ARCANA;
-        ShopItem* pack_item = shop_item_new_pack(pack_type, PACK_SIZE_NORMAL);
+        static const PackType shop_pack_types[] = {
+            PACK_BUFFOON,
+            PACK_CELESTIAL,
+            PACK_ARCANA,
+            PACK_STANDARD,
+        };
+        ShopItem* pack_item = NULL;
+        int pack_start_idx = random() % (int)NUM_ELEM_IN_ARR(shop_pack_types);
+        for (int attempt = 0;
+             attempt < (int)NUM_ELEM_IN_ARR(shop_pack_types) && pack_item == NULL;
+             attempt++)
+        {
+            PackType pack_type = shop_pack_types
+                [(pack_start_idx + attempt) % (int)NUM_ELEM_IN_ARR(shop_pack_types)];
+            pack_item = shop_item_new_pack(pack_type, PACK_SIZE_NORMAL);
+        }
         SpriteObject* pack_sprite_object = shop_item_get_sprite_object(pack_item);
         if (pack_item == NULL || pack_sprite_object == NULL)
         {
@@ -5799,6 +5816,7 @@ static PackInfo _current_pack;
 static PackOption _pack_options[PACK_OPEN_MAX_OPTIONS];
 static JokerObject* _pack_planet_option_objects[PACK_OPEN_MAX_OPTIONS];
 static JokerObject* _pack_tarot_option_objects[PACK_OPEN_MAX_OPTIONS];
+static CardObject* _pack_card_option_objects[PACK_OPEN_MAX_OPTIONS];
 static CardObject* _pack_target_objects[MAX_HAND_SIZE];
 static bool _pack_target_selected[MAX_HAND_SIZE];
 static int _pack_options_count = 0;
@@ -5818,8 +5836,42 @@ static int s_pack_random(void)
     return r < 0 ? -r : r;
 }
 
+static const char* s_pack_standard_rank_display_name(u8 rank)
+{
+    static const char* rank_names[] = {
+        "2",
+        "3",
+        "4",
+        "5",
+        "6",
+        "7",
+        "8",
+        "9",
+        "10",
+        "Jack",
+        "Queen",
+        "King",
+        "Ace",
+    };
+
+    return rank < NUM_ELEM_IN_ARR(rank_names) ? rank_names[rank] : "?";
+}
+
+static const char* s_pack_standard_suit_display_name(u8 suit)
+{
+    static const char* suit_names[] = {
+        "Diamonds",
+        "Clubs",
+        "Hearts",
+        "Spades",
+    };
+
+    return suit < NUM_ELEM_IN_ARR(suit_names) ? suit_names[suit] : "?";
+}
+
 static void s_pack_clear_text(void);
 static void s_pack_refresh_ui(void);
+static void s_pack_draw_standard_options_text(void);
 
 // Hide all currently-shop-resident sprites so they do not bleed into the
 // pack-open view, and unhide them on exit. This is intentionally minimal
@@ -5867,10 +5919,20 @@ static void s_pack_clear_options(void)
         {
             joker_object_destroy(&_pack_tarot_option_objects[i]);
         }
+        if (_pack_card_option_objects[i] != NULL)
+        {
+            Card* generated_card = _pack_card_option_objects[i]->card;
+            card_object_destroy(&_pack_card_option_objects[i]);
+            if (generated_card != NULL)
+            {
+                card_destroy(&generated_card);
+            }
+        }
         opt->type = PACK_OPTION_NONE;
         opt->joker = NULL;
         _pack_planet_option_objects[i] = NULL;
         _pack_tarot_option_objects[i] = NULL;
+        _pack_card_option_objects[i] = NULL;
     }
     _pack_options_count = 0;
     s_pack_clear_text();
@@ -5913,6 +5975,9 @@ static bool s_pack_option_is_pickable(int option_idx)
         case PACK_OPTION_PLANET:
         case PACK_OPTION_TAROT:
             return true;
+        case PACK_OPTION_PLAYING_CARD:
+            return _pack_card_option_objects[option_idx] != NULL &&
+                   _pack_card_option_objects[option_idx]->card != NULL;
         default:
             return false;
     }
@@ -5955,6 +6020,10 @@ static SpriteObject* s_pack_get_option_sprite_object(int option_idx)
     if (opt->type == PACK_OPTION_TAROT && _pack_tarot_option_objects[option_idx] != NULL)
     {
         return _pack_tarot_option_objects[option_idx]->sprite_object;
+    }
+    if (opt->type == PACK_OPTION_PLAYING_CARD && _pack_card_option_objects[option_idx] != NULL)
+    {
+        return _pack_card_option_objects[option_idx]->sprite_object;
     }
 
     return NULL;
@@ -6135,6 +6204,55 @@ static void s_pack_draw_tarot_options_text(void)
     }
 }
 
+static void s_pack_draw_standard_options_text(void)
+{
+    tte_erase_rect_wrapper(PACK_OPEN_TEXT_CLEAR_RECT);
+    tte_erase_rect_wrapper(PACK_OPEN_OPTION_TEXT_RECT);
+
+    const char* selected_rank = "Card";
+    const char* selected_suit = "";
+    if (_pack_selection_idx >= 0 && _pack_selection_idx < _pack_options_count)
+    {
+        CardObject* selected_card_object = _pack_card_option_objects[_pack_selection_idx];
+        if (selected_card_object != NULL && selected_card_object->card != NULL)
+        {
+            selected_rank = s_pack_standard_rank_display_name(selected_card_object->card->rank);
+            selected_suit = s_pack_standard_suit_display_name(selected_card_object->card->suit);
+        }
+    }
+
+    char pack_line[32];
+    char selected_line[32];
+    snprintf(
+        pack_line,
+        sizeof(pack_line),
+        "%s Pick %d",
+        pack_get_display_name(_current_pack.type, _current_pack.size),
+        _pack_picks_remaining
+    );
+    snprintf(selected_line, sizeof(selected_line), "%s of %s", selected_rank, selected_suit);
+
+    Rect pack_line_rect = PACK_OPEN_TITLE_TEXT_RECT;
+    Rect selected_line_rect = PACK_OPEN_DETAIL_TEXT_RECT;
+    update_text_rect_to_center_str(&pack_line_rect, pack_line, SCREEN_LEFT);
+    update_text_rect_to_center_str(&selected_line_rect, selected_line, SCREEN_LEFT);
+
+    tte_printf(
+        "#{P:%d,%d; cx:0x%X000}%s",
+        pack_line_rect.left,
+        pack_line_rect.top,
+        TTE_WHITE_PB,
+        pack_line
+    );
+    tte_printf(
+        "#{P:%d,%d; cx:0x%X000}%s",
+        selected_line_rect.left,
+        selected_line_rect.top,
+        TTE_WHITE_PB,
+        selected_line
+    );
+}
+
 static void s_pack_clear_target_selection(void)
 {
     for (int i = 0; i < MAX_HAND_SIZE; i++)
@@ -6272,6 +6390,40 @@ static void s_pack_snap_target_card_layout(void)
     }
 }
 
+static bool s_pack_discard_has_room(void)
+{
+    return discard_top < MAX_DECK_SIZE - 1;
+}
+
+static bool s_pack_pick_standard_card(int option_idx)
+{
+    if (option_idx < 0 || option_idx >= _pack_options_count || !s_pack_discard_has_room())
+    {
+        return false;
+    }
+
+    CardObject* card_object = _pack_card_option_objects[option_idx];
+    if (card_object == NULL || card_object->card == NULL)
+    {
+        return false;
+    }
+
+    Card* picked_card = card_object->card;
+    // Transfer ownership to the run's discard pile so the card joins the
+    // existing discard-to-deck shuffle path. Detaching prevents pack cleanup
+    // from destroying the persistent card through this temporary view.
+    card_object->card = NULL;
+    card_object_destroy(&_pack_card_option_objects[option_idx]);
+    discard_push(picked_card);
+    _pack_options[option_idx].type = PACK_OPTION_NONE;
+
+    if (_pack_picks_remaining > 0)
+    {
+        _pack_picks_remaining--;
+    }
+    return true;
+}
+
 static void s_pack_apply_tarot(TarotType tarot)
 {
     if (!tarot_validate_target_count(tarot, _pack_target_count))
@@ -6328,6 +6480,10 @@ static void s_pack_refresh_ui(void)
         s_pack_draw_tarot_options_text();
         s_pack_update_target_card_layout();
     }
+    else if (_current_pack.type == PACK_STANDARD)
+    {
+        s_pack_draw_standard_options_text();
+    }
 }
 
 static void game_pack_open_on_init(GameVariables* vars)
@@ -6351,6 +6507,7 @@ static void game_pack_open_on_init(GameVariables* vars)
     memset(_pack_target_objects, 0, sizeof(_pack_target_objects));
     memset(_pack_planet_option_objects, 0, sizeof(_pack_planet_option_objects));
     memset(_pack_tarot_option_objects, 0, sizeof(_pack_tarot_option_objects));
+    memset(_pack_card_option_objects, 0, sizeof(_pack_card_option_objects));
 
     int n = _current_pack.options_count;
     if (n > PACK_OPEN_MAX_OPTIONS)
@@ -6384,6 +6541,38 @@ static void game_pack_open_on_init(GameVariables* vars)
         if (s_pack_create_tarot_target_objects() > 0)
         {
             _pack_arcana_target_row_selected = true;
+        }
+    }
+    else if (_current_pack.type == PACK_STANDARD)
+    {
+        PackStandardCard picked_cards[PACK_OPEN_MAX_OPTIONS] = {0};
+        int picked = pack_generate_standard_card_options(n, picked_cards, s_pack_random);
+        for (int i = 0; i < picked; i++)
+        {
+            Card* card = card_new(picked_cards[i].suit, picked_cards[i].rank);
+            if (card == NULL)
+            {
+                continue;
+            }
+
+            CardObject* card_object = card_object_new(card);
+            if (card_object == NULL)
+            {
+                card_destroy(&card);
+                continue;
+            }
+
+            PackOption* opt = &_pack_options[_pack_options_count++];
+            opt->type = PACK_OPTION_PLAYING_CARD;
+            _pack_card_option_objects[_pack_options_count - 1] = card_object;
+        }
+
+        for (int i = 0; i < _pack_options_count; i++)
+        {
+            if (_pack_card_option_objects[i] != NULL)
+            {
+                card_object_set_sprite(_pack_card_option_objects[i], _pack_options_count - 1 - i);
+            }
         }
     }
     else
@@ -6438,6 +6627,10 @@ static void game_pack_open_on_update(GameVariables* vars)
         else if (opt->type == PACK_OPTION_TAROT && _pack_tarot_option_objects[i] != NULL)
         {
             joker_object_update(_pack_tarot_option_objects[i]);
+        }
+        else if (opt->type == PACK_OPTION_PLAYING_CARD && _pack_card_option_objects[i] != NULL)
+        {
+            card_object_update(_pack_card_option_objects[i]);
         }
     }
     if (_current_pack.type == PACK_ARCANA)
@@ -6650,6 +6843,15 @@ static void game_pack_open_on_update(GameVariables* vars)
                     opt->type = PACK_OPTION_NONE;
                     if (_pack_picks_remaining > 0)
                         _pack_picks_remaining--;
+                }
+            }
+            else if (opt->type == PACK_OPTION_PLAYING_CARD)
+            {
+                if (!s_pack_pick_standard_card(_pack_selection_idx))
+                {
+                    // No room in the run-card capacity; exit and let normal
+                    // cleanup destroy the unclaimed generated options.
+                    _pack_picks_remaining = 0;
                 }
             }
             if (_pack_picks_remaining == 0)

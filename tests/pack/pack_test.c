@@ -3,6 +3,7 @@
 
 #include <assert.h>
 #include <stdio.h>
+#include <string.h>
 
 BITSET_DEFINE(test_avail, 256)
 
@@ -12,6 +13,11 @@ static int rng_seq(void)
 {
     // Deterministic counter; pack helper takes the modulus internally.
     return s_rng_counter++;
+}
+
+static int rng_zero(void)
+{
+    return 0;
 }
 
 static void test_buffoon_normal_info(void)
@@ -98,10 +104,39 @@ static void test_arcana_display_names(void)
     assert(pack_get_display_name(PACK_ARCANA, PACK_SIZE_MEGA) != NULL);
 }
 
+static void test_standard_info(void)
+{
+    const PackInfo* normal = pack_get_info(PACK_STANDARD, PACK_SIZE_NORMAL);
+    assert(normal != NULL);
+    assert(normal->type == PACK_STANDARD);
+    assert(normal->size == PACK_SIZE_NORMAL);
+    assert(normal->options_count == 3);
+    assert(normal->picks_allowed == 1);
+    assert(normal->price == 4);
+
+    const PackInfo* jumbo = pack_get_info(PACK_STANDARD, PACK_SIZE_JUMBO);
+    assert(jumbo != NULL);
+    assert(jumbo->options_count == 5);
+    assert(jumbo->picks_allowed == 1);
+    assert(jumbo->price == 6);
+
+    const PackInfo* mega = pack_get_info(PACK_STANDARD, PACK_SIZE_MEGA);
+    assert(mega != NULL);
+    assert(mega->options_count == 5);
+    assert(mega->picks_allowed == 2);
+    assert(mega->price == 8);
+}
+
+static void test_standard_display_names(void)
+{
+    assert(strcmp(pack_get_display_name(PACK_STANDARD, PACK_SIZE_NORMAL), "Standard Pack") == 0);
+    assert(strcmp(pack_get_display_name(PACK_STANDARD, PACK_SIZE_JUMBO), "Jumbo Standard") == 0);
+    assert(strcmp(pack_get_display_name(PACK_STANDARD, PACK_SIZE_MEGA), "Mega Standard") == 0);
+}
+
 static void test_unimplemented_pack_returns_null(void)
 {
     assert(pack_get_info(PACK_SPECTRAL, PACK_SIZE_NORMAL) == NULL);
-    assert(pack_get_info(PACK_STANDARD, PACK_SIZE_NORMAL) == NULL);
 }
 
 static void test_initial_tarot_info(void)
@@ -323,6 +358,60 @@ static void test_tarot_target_count_validation(void)
     assert(!tarot_validate_target_count(TAROT_FOOL, 0));
 }
 
+static void test_generate_standard_cards_returns_valid_suit_rank(void)
+{
+    PackStandardCard cards[PACK_STANDARD_MAX_OPTIONS] = {0};
+    s_rng_counter = 0;
+    int got = pack_generate_standard_card_options(PACK_STANDARD_MAX_OPTIONS, cards, rng_seq);
+    assert(got == PACK_STANDARD_MAX_OPTIONS);
+
+    for (int i = 0; i < got; i++)
+    {
+        assert(cards[i].suit < PACK_STANDARD_NUM_SUITS);
+        assert(cards[i].rank < PACK_STANDARD_NUM_RANKS);
+    }
+}
+
+static void test_generate_standard_cards_caps_at_max_options(void)
+{
+    PackStandardCard cards[PACK_STANDARD_MAX_OPTIONS + 2];
+    for (int i = 0; i < PACK_STANDARD_MAX_OPTIONS + 2; i++)
+    {
+        cards[i].suit = 99;
+        cards[i].rank = 99;
+    }
+
+    s_rng_counter = 0;
+    int got = pack_generate_standard_card_options(PACK_STANDARD_MAX_OPTIONS + 2, cards, rng_seq);
+    assert(got == PACK_STANDARD_MAX_OPTIONS);
+    assert(cards[PACK_STANDARD_MAX_OPTIONS].suit == 99);
+    assert(cards[PACK_STANDARD_MAX_OPTIONS].rank == 99);
+    assert(cards[PACK_STANDARD_MAX_OPTIONS + 1].suit == 99);
+    assert(cards[PACK_STANDARD_MAX_OPTIONS + 1].rank == 99);
+}
+
+static void test_generate_standard_cards_handles_empty_request(void)
+{
+    PackStandardCard card = {99, 99};
+    int got = pack_generate_standard_card_options(0, &card, rng_seq);
+    assert(got == 0);
+    assert(card.suit == 99);
+    assert(card.rank == 99);
+}
+
+static void test_generate_standard_cards_allows_duplicates(void)
+{
+    PackStandardCard cards[3] = {0};
+    int got = pack_generate_standard_card_options(3, cards, rng_zero);
+    assert(got == 3);
+
+    for (int i = 0; i < got; i++)
+    {
+        assert(cards[i].suit == 0);
+        assert(cards[i].rank == 0);
+    }
+}
+
 int main(void)
 {
     test_buffoon_normal_info();
@@ -331,6 +420,8 @@ int main(void)
     test_celestial_display_names();
     test_arcana_info();
     test_arcana_display_names();
+    test_standard_info();
+    test_standard_display_names();
     test_unimplemented_pack_returns_null();
     test_initial_tarot_info();
     test_tarot_display_names();
@@ -344,6 +435,10 @@ int main(void)
     test_pick_distinct_tarots_returns_enabled_pack_usable_tarots();
     test_pick_distinct_tarots_caps_at_enabled_count();
     test_tarot_target_count_validation();
+    test_generate_standard_cards_returns_valid_suit_rank();
+    test_generate_standard_cards_caps_at_max_options();
+    test_generate_standard_cards_handles_empty_request();
+    test_generate_standard_cards_allows_duplicates();
     printf("All pack tests passed.\n");
     return 0;
 }

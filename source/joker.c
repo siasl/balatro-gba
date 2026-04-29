@@ -7,11 +7,11 @@
 #include "soundbank.h"
 #include "util.h"
 
-// Generated from graphics/celestial_pack.png and graphics/bufoon_pack.png;
-// used only for pack preview sprites in the shop.
+// Generated from pack preview PNGs; used only for pack preview sprites in the shop.
 #include "bufoon_pack.h"
 #include "celestial_pack.h"
 #include "planet_cards.h"
+#include "standard_pack.h"
 #include "tarot_cards.h"
 #include "tarot_pack.h"
 
@@ -33,6 +33,7 @@
 #define PLANET_CARDS_SPRITESHEET_IDX   20
 #define TAROT_PACK_SPRITESHEET_IDX     21
 #define TAROT_CARDS_SPRITESHEET_IDX    22
+#define STANDARD_PACK_SPRITESHEET_IDX  23
 
 static const unsigned int* joker_gfxTiles[] = {
 #define DEF_JOKER_GFX(idx) joker_gfx##idx##Tiles,
@@ -380,6 +381,12 @@ JokerObject* joker_object_new_pack_preview(PackType type)
         tiles = tarot_packTiles;
         pal   = tarot_packPal;
         spritesheet_idx = TAROT_PACK_SPRITESHEET_IDX;
+    }
+    else if (type == PACK_STANDARD)
+    {
+        tiles = standard_packTiles;
+        pal   = standard_packPal;
+        spritesheet_idx = STANDARD_PACK_SPRITESHEET_IDX;
     }
     else
     {

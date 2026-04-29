@@ -15,19 +15,21 @@ Relevant files:
 - `source/joker.c`
 - `source/joker_effects.c`
 
-The shop now uses typed `ShopItem` wrappers. It shows two joker offer slots plus one separate visible Buffoon, Celestial, or Arcana Pack area. `GAME_STATE_PACK_OPEN` uses a dedicated pack-opening background with a skip button, then returns to the same shop visit without consuming the blind after the pack resolves.
+The shop now uses typed `ShopItem` wrappers. It shows two joker offer slots plus one separate visible Buffoon, Celestial, Arcana, or Standard Pack area. `GAME_STATE_PACK_OPEN` uses a dedicated pack-opening background with a skip button, then returns to the same shop visit without consuming the blind after the pack resolves.
 
 Implemented pack families:
 
 - Buffoon Packs generate distinct joker options, allow the configured number of picks, return unpicked jokers to availability, and preserve the existing Buffoon behavior.
 - Celestial Packs generate distinct Planet card sprite options. Picking a Planet immediately upgrades its matching hand level; it does not create or store a consumable card.
 - Arcana Packs generate distinct enabled Tarot options as Tarot card sprites. Picking an enhancement Tarot enters a card-targeting substate over temporary card views backed by run `Card` pointers, enforces target count, applies the enhancement immediately, and returns to the same shop visit.
+- Standard Packs generate ordinary suit/rank playing-card options, render them with existing card sprites through temporary `CardObject` views, and add chosen cards to the discard pile so they enter future deck shuffles.
 
 Still pending:
 
-- Spectral and Standard pack option generation.
+- Spectral pack option generation.
 - Pack-specific art, descriptions, and full tooltip UI.
 - Consumable inventory.
+- Modifier randomization for Standard Pack cards.
 
 ## Requirements
 
@@ -82,10 +84,10 @@ Implemented packs:
 - Buffoon Pack: generate joker options, choose one.
 - Celestial Pack: generate distinct Planet card sprite options, choose the configured number, and immediately apply hand-level upgrades.
 - Arcana Pack: generate distinct enabled Tarot options, choose the configured number, target temporary card views backed by run `Card` pointers when required, and immediately apply card enhancements.
+- Standard Pack: generate ordinary playing-card options, choose the configured number, and add chosen cards to the discard pile for future shuffles.
 
 Later:
 
-- Standard Pack: generate playing cards.
 - Spectral Pack: generate spectral options.
 
 ## New Game State
@@ -189,11 +191,30 @@ When opened:
 
 Justice is defined in Tarot data but disabled until Glass Card scoring/break behavior is modeled cleanly.
 
-This slice intentionally does not add consumable slots, held Tarot cards, delayed use, Spectral cards, Standard Packs, or a full Tarot roster.
+This slice intentionally does not add consumable slots, held Tarot cards, delayed use, Spectral cards, or a full Tarot roster.
+
+## Standard Pack First Implementation
+
+Status: complete for the smallest playable playing-card acquisition slice.
+
+When opened:
+
+- Generate `options_count` ordinary playing-card options using random suit/rank pairs. Enhancements, editions, and seals are not randomized in this first pass.
+- Render options with existing card sprites through temporary `CardObject` views; no final Standard Pack-specific option art is required.
+- Allow the configured number of picks.
+- If selected:
+  - Transfer the selected generated `Card*` into the run discard pile so it persists and can enter the deck on a later shuffle.
+  - Detach the temporary `CardObject` from that `Card*` before pack cleanup so the transferred card is not destroyed with the temporary view.
+  - Remove the selected option and exit once `picks_allowed` choices have been used.
+- If skipped:
+  - Destroy all unchosen generated `Card*` options and their temporary views.
+  - Return to the same shop visit.
+
+The first pass intentionally allows duplicate suit/rank cards and does not include consumable inventory, a deck browser, card removal, Standard Pack modifier rolls, Spectral Packs, Vouchers, Deck Selection, or Save/Meta UI. Discard-pile insertion is used because the selected card becomes run-owned immediately without appearing in the current hand, and the existing draw/shuffle path can later fold discard contents back into the deck.
 
 ## Shop Integration
 
-Status: partially complete. The shop uses `_shop_items_list` and typed `ShopItem` wrappers for `SHOP_ITEM_JOKER` and `SHOP_ITEM_PACK`. Buffoon, Celestial, and Arcana Packs currently render in a separate lower shop area with pack preview sprites plus a small text label until full tooltips exist.
+Status: partially complete. The shop uses `_shop_items_list` and typed `ShopItem` wrappers for `SHOP_ITEM_JOKER` and `SHOP_ITEM_PACK`. Buffoon, Celestial, Arcana, and Standard Packs currently render in a separate lower shop area with pack preview sprites plus a small text label until full tooltips exist.
 
 ## UI Requirements
 
@@ -215,10 +236,13 @@ Pure tests:
 - Buffoon pack does not generate unavailable jokers.
 - Celestial pack generates distinct Planet choices.
 - Arcana pack generates distinct enabled Tarot choices.
+- Standard pack generates ordinary playing-card options.
 - Tarot target count validation accepts only each Tarot's authored min/max range.
 - Picking a Celestial Planet immediately upgrades only the matching hand.
+- Picking a Standard Pack card transfers that card to the discard pile.
 - Picked joker moves to owned list.
 - Unpicked jokers return to availability.
+- Unchosen Standard Pack generated cards are destroyed rather than leaked or added to the run.
 - Pack cannot add joker if owned joker slots are full.
 
 Manual tests:
@@ -228,6 +252,8 @@ Manual tests:
 - Pick joker.
 - Pick Planet and verify the hand level/chips/mult update.
 - Pick Tarot, select valid target cards, and verify the card enhancement persists through hand/discard/draw movement.
+- Pick a Standard Pack card, return to shop, and verify the card can appear after a later draw/shuffle path.
+- Skip a Standard Pack and verify no generated card is added.
 - Cancel Tarot targeting and verify the pack returns to the Tarot choice list.
 - Use the visible skip button and verify the pack closes without taking an option.
 - Return to shop without corrupting shop selection or sprites.
@@ -240,4 +266,5 @@ Manual tests:
 4. Integrate a pack item into the typed shop. Complete for a visible separate pack area.
 5. Add Celestial Pack. Complete for Planet card sprite options with immediate Planet upgrades.
 6. Add Arcana Pack. Complete for immediate-use enhancement Tarots with Tarot option sprites.
-7. Add Standard/Spectral after card targeting and card-modifier systems mature.
+7. Add Standard Pack. Complete for ordinary playing-card options that transfer chosen cards to the discard pile.
+8. Add Spectral after card targeting and card-modifier systems mature.

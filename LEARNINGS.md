@@ -43,6 +43,7 @@ Use the scope ladder when deciding where a new insight belongs:
 ## Ownership and Memory
 
 - `CardObject` owns a `SpriteObject`, but the underlying `Card` can move between deck/hand/played/discard ownership paths.
+- Generated pack-option `Card` objects need an explicit transfer point. For Standard Packs, the pack owns generated cards until selection; a chosen card is detached from its temporary `CardObject` and transferred to discard-pile ownership, while unchosen generated cards are destroyed during pack cleanup.
 - `JokerObject` owns its `Joker` and sprite wrapper; selling, expiring, and shop cleanup must avoid double-destroy.
 - List mutation during iteration must use iterator-aware APIs or a carefully staged removal.
 - Availability bitsets are ownership-adjacent state. When a joker moves between shop, owned, sold, and destroyed states, update availability deliberately.

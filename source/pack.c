@@ -4,9 +4,7 @@
 
 #include <stddef.h>
 
-// Static pack info table. Prices/counts mirror Balatro's pack values:
-// Buffoon normal/jumbo/mega are 2/4/4 options; Celestial and Arcana are
-// 3/5/5 options.
+// Static pack info table. Prices/counts mirror Balatro's pack values.
 static const PackInfo s_pack_infos[] = {
     {PACK_BUFFOON,   PACK_SIZE_NORMAL, 2, 1, 4},
     {PACK_BUFFOON,   PACK_SIZE_JUMBO,  4, 1, 6},
@@ -17,6 +15,9 @@ static const PackInfo s_pack_infos[] = {
     {PACK_ARCANA,    PACK_SIZE_NORMAL, 3, 1, 4},
     {PACK_ARCANA,    PACK_SIZE_JUMBO,  5, 1, 6},
     {PACK_ARCANA,    PACK_SIZE_MEGA,   5, 2, 8},
+    {PACK_STANDARD,  PACK_SIZE_NORMAL, 3, 1, 4},
+    {PACK_STANDARD,  PACK_SIZE_JUMBO,  5, 1, 6},
+    {PACK_STANDARD,  PACK_SIZE_MEGA,   5, 2, 8},
 };
 
 #define PACK_INFOS_COUNT ((int)(sizeof(s_pack_infos) / sizeof(s_pack_infos[0])))
@@ -135,6 +136,16 @@ const char* pack_get_display_name(PackType type, PackSize size)
             default: break;
         }
     }
+    else if (type == PACK_STANDARD)
+    {
+        switch (size)
+        {
+            case PACK_SIZE_NORMAL: return "Standard Pack";
+            case PACK_SIZE_JUMBO:  return "Jumbo Standard";
+            case PACK_SIZE_MEGA:   return "Mega Standard";
+            default: break;
+        }
+    }
     return "Pack";
 }
 
@@ -240,6 +251,33 @@ int pack_pick_distinct_tarots(
     }
 
     return picked;
+}
+
+int pack_generate_standard_card_options(
+    int count,
+    PackStandardCard* out_cards,
+    PackRngFunc rng
+)
+{
+    if (out_cards == NULL || rng == NULL || count <= 0)
+    {
+        return 0;
+    }
+
+    if (count > PACK_STANDARD_MAX_OPTIONS)
+    {
+        count = PACK_STANDARD_MAX_OPTIONS;
+    }
+
+    for (int i = 0; i < count; i++)
+    {
+        // Ordinary first-pass Standard cards intentionally carry only
+        // suit/rank. Duplicates are valid pack outcomes.
+        out_cards[i].suit = (u8)(rng() % PACK_STANDARD_NUM_SUITS);
+        out_cards[i].rank = (u8)(rng() % PACK_STANDARD_NUM_RANKS);
+    }
+
+    return count;
 }
 
 const TarotInfo* tarot_get_info(TarotType type)

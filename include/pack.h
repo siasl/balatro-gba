@@ -3,9 +3,8 @@
  *
  * @brief Booster pack data model.
  *
- * Buffoon and Celestial Packs are wired into the shop/pack-open flow.
- * Arcana pack metadata and Tarot option data exist as pure model helpers.
- * Other pack families remain reserved for later slices.
+ * Buffoon, Celestial, Arcana, and Standard Packs are wired into the pack
+ * model. Spectral remains reserved for a later slice.
  */
 #ifndef PACK_H
 #define PACK_H
@@ -64,7 +63,7 @@ typedef enum PackType
     PACK_CELESTIAL,
     PACK_ARCANA,
     PACK_SPECTRAL,   // reserved, not implemented
-    PACK_STANDARD,   // reserved, not implemented
+    PACK_STANDARD,
     PACK_TYPE_MAX
 } PackType;
 
@@ -123,14 +122,24 @@ typedef struct TarotInfo
     bool can_use_in_pack;
 } TarotInfo;
 
+#define PACK_STANDARD_MAX_OPTIONS 5
+#define PACK_STANDARD_NUM_SUITS   4
+#define PACK_STANDARD_NUM_RANKS   13
+
+typedef struct PackStandardCard
+{
+    u8 suit;
+    u8 rank;
+} PackStandardCard;
+
 typedef enum PackOptionType
 {
     PACK_OPTION_NONE,
     PACK_OPTION_JOKER,
     PACK_OPTION_PLANET,
-    PACK_OPTION_TAROT,         // reserved, not implemented
+    PACK_OPTION_TAROT,
     PACK_OPTION_SPECTRAL,      // reserved, not implemented
-    PACK_OPTION_PLAYING_CARD,  // reserved, not implemented
+    PACK_OPTION_PLAYING_CARD,
 } PackOptionType;
 
 typedef struct PackOption
@@ -141,8 +150,8 @@ typedef struct PackOption
         JokerObject* joker;
         PlanetType planet;
         TarotType tarot;
+        PackStandardCard playing_card;
         int spectral_id;
-        // CardObject* card; // reserved
     };
 } PackOption;
 
@@ -217,6 +226,26 @@ int pack_pick_distinct_planets(
 int pack_pick_distinct_tarots(
     int count,
     TarotType* out_tarots,
+    PackRngFunc rng
+);
+
+/**
+ * @brief Pure helper: generate ordinary playing-card options for a Standard
+ * Pack. Duplicates are allowed, matching the first-pass Standard Pack model.
+ *
+ * Generated cards have only suit/rank values. Enhancements, editions, and
+ * seals are intentionally left to later slices.
+ *
+ * @param count      Number of playing-card options to generate.
+ * @param out_cards  Destination array of size at least `count`, capped to
+ *                   PACK_STANDARD_MAX_OPTIONS.
+ * @param rng        Pointer to a function returning a non-negative int. Lets
+ *                   tests inject deterministic randomness.
+ * @return Number of generated cards actually written.
+ */
+int pack_generate_standard_card_options(
+    int count,
+    PackStandardCard* out_cards,
     PackRngFunc rng
 );
 
