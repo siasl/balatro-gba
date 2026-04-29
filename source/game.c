@@ -6164,8 +6164,22 @@ static bool s_pack_add_target_card(Card* card)
 
     int target_idx = _pack_target_options_count++;
     _pack_target_objects[target_idx] = card_object;
-    card_object_set_sprite(card_object, target_idx);
     return true;
+}
+
+static void s_pack_set_target_card_sprites(void)
+{
+    for (int i = 0; i < _pack_target_options_count; i++)
+    {
+        if (_pack_target_objects[i] == NULL)
+            continue;
+
+        // Visually left-to-right target cards overlap like the normal hand:
+        // leftmost cards use later object slots so they sit behind cards to
+        // their right.
+        int layer = _pack_target_options_count - 1 - i;
+        card_object_set_sprite(_pack_target_objects[i], layer);
+    }
 }
 
 static int s_pack_create_tarot_target_objects(void)
@@ -6201,6 +6215,7 @@ static int s_pack_create_tarot_target_objects(void)
         candidate_count--;
     }
 
+    s_pack_set_target_card_sprites();
     return _pack_target_options_count;
 }
 
@@ -6441,28 +6456,29 @@ static void game_pack_open_on_update(GameVariables* vars)
 
         if (_current_pack.type == PACK_ARCANA)
         {
-            if (key_hit(KEY_DOWN))
+            if (key_hit(KEY_UP))
             {
                 if (_pack_arcana_target_row_selected)
                 {
                     _pack_arcana_target_row_selected = false;
                 }
-                else
+                else if (_pack_skip_selected)
                 {
-                    _pack_skip_selected = true;
+                    _pack_skip_selected = false;
                 }
                 s_pack_refresh_ui();
                 play_sfx(SFX_BUTTON, MM_BASE_PITCH_RATE, BUTTON_SFX_VOLUME);
             }
-            else if (key_hit(KEY_UP))
+            else if (key_hit(KEY_DOWN))
             {
-                if (_pack_skip_selected)
-                {
-                    _pack_skip_selected = false;
-                }
-                else if (!_pack_arcana_target_row_selected && _pack_target_options_count > 0)
+                if (!_pack_skip_selected && !_pack_arcana_target_row_selected &&
+                    _pack_target_options_count > 0)
                 {
                     _pack_arcana_target_row_selected = true;
+                }
+                else if (!_pack_skip_selected)
+                {
+                    _pack_skip_selected = true;
                 }
                 s_pack_refresh_ui();
                 play_sfx(SFX_BUTTON, MM_BASE_PITCH_RATE, BUTTON_SFX_VOLUME);
