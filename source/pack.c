@@ -285,11 +285,11 @@ const char* tarot_get_effect_description(TarotType type)
 {
     switch (type)
     {
-        case TAROT_EMPRESS:    return "Enhance 1-2 into Mult";
-        case TAROT_HIEROPHANT: return "Enhance 1-2 into Bonus";
-        case TAROT_LOVERS:     return "Enhance 1 into Wild";
-        case TAROT_CHARIOT:    return "Enhance 1 into Steel";
-        case TAROT_DEVIL:      return "Enhance 1 into Gold";
+        case TAROT_EMPRESS:    return "1-2 -> Mult";
+        case TAROT_HIEROPHANT: return "1-2 -> Bonus";
+        case TAROT_LOVERS:     return "1 -> Wild";
+        case TAROT_CHARIOT:    return "1 -> Steel";
+        case TAROT_DEVIL:      return "1 -> Gold";
         default:               return "";
     }
 }
