@@ -6390,6 +6390,33 @@ static void s_pack_set_target_card_sprites(void)
     }
 }
 
+static bool s_pack_target_card_is_after(CardObject* lhs, CardObject* rhs)
+{
+    if (lhs == NULL || lhs->card == NULL)
+        return false;
+    if (rhs == NULL || rhs->card == NULL)
+        return true;
+
+    if (lhs->card->suit != rhs->card->suit)
+        return lhs->card->suit > rhs->card->suit;
+    return lhs->card->rank > rhs->card->rank;
+}
+
+static void s_pack_sort_target_cards_by_suit(void)
+{
+    for (int i = 1; i < _pack_target_options_count; i++)
+    {
+        CardObject* current = _pack_target_objects[i];
+        int j = i - 1;
+        while (j >= 0 && s_pack_target_card_is_after(_pack_target_objects[j], current))
+        {
+            _pack_target_objects[j + 1] = _pack_target_objects[j];
+            j--;
+        }
+        _pack_target_objects[j + 1] = current;
+    }
+}
+
 static int s_pack_create_tarot_target_objects(void)
 {
     s_pack_destroy_target_objects();
@@ -6423,6 +6450,7 @@ static int s_pack_create_tarot_target_objects(void)
         candidate_count--;
     }
 
+    s_pack_sort_target_cards_by_suit();
     s_pack_set_target_card_sprites();
     return _pack_target_options_count;
 }
