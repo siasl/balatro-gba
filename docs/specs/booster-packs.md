@@ -22,14 +22,14 @@ Implemented pack families:
 - Buffoon Packs generate distinct joker options, allow the configured number of picks, return unpicked jokers to availability, and preserve the existing Buffoon behavior.
 - Celestial Packs generate distinct Planet card sprite options. Picking a Planet immediately upgrades its matching hand level; it does not create or store a consumable card.
 - Arcana Packs generate distinct enabled Tarot options as Tarot card sprites. Picking an enhancement Tarot enters a card-targeting substate over temporary card views backed by run `Card` pointers, enforces target count, applies the enhancement immediately, and returns to the same shop visit.
-- Standard Packs generate ordinary suit/rank playing-card options, render them with existing card sprites through temporary `CardObject` views, and add chosen cards to the discard pile so they enter future deck shuffles.
+- Standard Packs generate playing-card options with base-game modifier rates, render them with existing card sprites through temporary `CardObject` views, and add chosen cards to the discard pile so they enter future deck shuffles.
 
 Still pending:
 
 - Spectral pack option generation.
 - Pack-specific art, descriptions, and full tooltip UI.
 - Consumable inventory.
-- Modifier randomization for Standard Pack cards.
+- Voucher-adjusted modifier rates for Standard Pack cards.
 
 ## Requirements
 
@@ -84,7 +84,7 @@ Implemented packs:
 - Buffoon Pack: generate joker options, choose one.
 - Celestial Pack: generate distinct Planet card sprite options, choose the configured number, and immediately apply hand-level upgrades.
 - Arcana Pack: generate distinct enabled Tarot options, choose the configured number, target temporary card views backed by run `Card` pointers when required, and immediately apply card enhancements.
-- Standard Pack: generate ordinary playing-card options, choose the configured number, and add chosen cards to the discard pile for future shuffles.
+- Standard Pack: generate playing-card options, choose the configured number, and add chosen cards to the discard pile for future shuffles.
 
 Later:
 
@@ -199,7 +199,7 @@ Status: complete for the smallest playable playing-card acquisition slice.
 
 When opened:
 
-- Generate `options_count` ordinary playing-card options using random suit/rank pairs. Enhancements, editions, and seals are not randomized in this first pass.
+- Generate `options_count` playing-card options using random suit/rank pairs plus base-game modifier rates: 40% chance for one of the 8 enhancements, 20% chance for one of the 4 seals, and edition chances of 4% Foil, 2.8% Holographic, and 1.2% Polychrome.
 - Render options with existing card sprites through temporary `CardObject` views; no final Standard Pack-specific option art is required.
 - Allow the configured number of picks.
 - If selected:
@@ -210,7 +210,7 @@ When opened:
   - Destroy all unchosen generated `Card*` options and their temporary views.
   - Return to the same shop visit.
 
-The first pass intentionally allows duplicate suit/rank cards and does not include consumable inventory, a deck browser, card removal, Standard Pack modifier rolls, Spectral Packs, Vouchers, Deck Selection, or Save/Meta UI. Discard-pile insertion is used because the selected card becomes run-owned immediately without appearing in the current hand, and the existing draw/shuffle path can later fold discard contents back into the deck.
+The first pass intentionally allows duplicate suit/rank cards and does not include consumable inventory, a deck browser, card removal, voucher-adjusted modifier rates, Spectral Packs, Vouchers, Deck Selection, or Save/Meta UI. Discard-pile insertion is used because the selected card becomes run-owned immediately without appearing in the current hand, and the existing draw/shuffle path can later fold discard contents back into the deck.
 
 ## Shop Integration
 
@@ -236,7 +236,7 @@ Pure tests:
 - Buffoon pack does not generate unavailable jokers.
 - Celestial pack generates distinct Planet choices.
 - Arcana pack generates distinct enabled Tarot choices.
-- Standard pack generates ordinary playing-card options.
+- Standard pack generates playing-card options with base-game modifier rates.
 - Tarot target count validation accepts only each Tarot's authored min/max range.
 - Picking a Celestial Planet immediately upgrades only the matching hand.
 - Picking a Standard Pack card transfers that card to the discard pile.
@@ -266,5 +266,5 @@ Manual tests:
 4. Integrate a pack item into the typed shop. Complete for a visible separate pack area.
 5. Add Celestial Pack. Complete for Planet card sprite options with immediate Planet upgrades.
 6. Add Arcana Pack. Complete for immediate-use enhancement Tarots with Tarot option sprites.
-7. Add Standard Pack. Complete for ordinary playing-card options that transfer chosen cards to the discard pile.
+7. Add Standard Pack. Complete for playing-card options that transfer chosen cards to the discard pile.
 8. Add Spectral after card targeting and card-modifier systems mature.

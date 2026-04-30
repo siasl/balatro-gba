@@ -6554,6 +6554,9 @@ static void game_pack_open_on_init(GameVariables* vars)
             {
                 continue;
             }
+            card_set_enhancement(card, picked_cards[i].enhancement);
+            card_set_edition(card, picked_cards[i].edition);
+            card_set_seal(card, picked_cards[i].seal);
 
             CardObject* card_object = card_object_new(card);
             if (card_object == NULL)

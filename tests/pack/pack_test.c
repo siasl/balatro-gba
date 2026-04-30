@@ -8,6 +8,8 @@
 BITSET_DEFINE(test_avail, 256)
 
 static int s_rng_counter = 0;
+static const int* s_rng_script = NULL;
+static int s_rng_script_len = 0;
 
 static int rng_seq(void)
 {
@@ -18,6 +20,20 @@ static int rng_seq(void)
 static int rng_zero(void)
 {
     return 0;
+}
+
+static int rng_script(void)
+{
+    assert(s_rng_script != NULL);
+    assert(s_rng_counter < s_rng_script_len);
+    return s_rng_script[s_rng_counter++];
+}
+
+static void set_rng_script(const int* script, int len)
+{
+    s_rng_script = script;
+    s_rng_script_len = len;
+    s_rng_counter = 0;
 }
 
 static void test_buffoon_normal_info(void)
@@ -369,6 +385,12 @@ static void test_generate_standard_cards_returns_valid_suit_rank(void)
     {
         assert(cards[i].suit < PACK_STANDARD_NUM_SUITS);
         assert(cards[i].rank < PACK_STANDARD_NUM_RANKS);
+        assert(cards[i].enhancement >= CARD_ENHANCEMENT_NONE);
+        assert(cards[i].enhancement <= CARD_ENHANCEMENT_LUCKY);
+        assert(cards[i].edition >= CARD_EDITION_NONE);
+        assert(cards[i].edition <= CARD_EDITION_POLYCHROME);
+        assert(cards[i].seal >= CARD_SEAL_NONE);
+        assert(cards[i].seal <= CARD_SEAL_PURPLE);
     }
 }
 
@@ -379,6 +401,9 @@ static void test_generate_standard_cards_caps_at_max_options(void)
     {
         cards[i].suit = 99;
         cards[i].rank = 99;
+        cards[i].enhancement = CARD_ENHANCEMENT_LUCKY;
+        cards[i].edition = CARD_EDITION_POLYCHROME;
+        cards[i].seal = CARD_SEAL_PURPLE;
     }
 
     s_rng_counter = 0;
@@ -412,6 +437,64 @@ static void test_generate_standard_cards_allows_duplicates(void)
     }
 }
 
+static void test_generate_standard_cards_applies_modifier_rates(void)
+{
+    PackStandardCard card = {0};
+    int script[] = {
+        2, 12, 0, 4, 0, 0, 0,
+    };
+    set_rng_script(script, (int)(sizeof(script) / sizeof(script[0])));
+
+    int got = pack_generate_standard_card_options(1, &card, rng_script);
+    assert(got == 1);
+    assert(card.suit == 2);
+    assert(card.rank == 12);
+    assert(card.enhancement == CARD_ENHANCEMENT_STEEL);
+    assert(card.edition == CARD_EDITION_POLYCHROME);
+    assert(card.seal == CARD_SEAL_GOLD);
+}
+
+static void test_generate_standard_cards_can_roll_plain_card(void)
+{
+    PackStandardCard card = {0};
+    int script[] = {
+        1, 8, PACK_STANDARD_ENHANCEMENT_RATE, 80, PACK_STANDARD_SEAL_RATE,
+    };
+    set_rng_script(script, (int)(sizeof(script) / sizeof(script[0])));
+
+    int got = pack_generate_standard_card_options(1, &card, rng_script);
+    assert(got == 1);
+    assert(card.suit == 1);
+    assert(card.rank == 8);
+    assert(card.enhancement == CARD_ENHANCEMENT_NONE);
+    assert(card.edition == CARD_EDITION_NONE);
+    assert(card.seal == CARD_SEAL_NONE);
+}
+
+static void test_generate_standard_cards_edition_thresholds(void)
+{
+    PackStandardCard cards[4] = {0};
+    int script[] = {
+        0, 0, 999, 0, 999,
+        0, 0, 999, PACK_STANDARD_EDITION_POLYCHROME_RATE, 999,
+        0, 0, 999,
+        PACK_STANDARD_EDITION_POLYCHROME_RATE + PACK_STANDARD_EDITION_HOLOGRAPHIC_RATE,
+        999,
+        0, 0, 999,
+        PACK_STANDARD_EDITION_POLYCHROME_RATE + PACK_STANDARD_EDITION_HOLOGRAPHIC_RATE +
+            PACK_STANDARD_EDITION_FOIL_RATE,
+        999,
+    };
+    set_rng_script(script, (int)(sizeof(script) / sizeof(script[0])));
+
+    int got = pack_generate_standard_card_options(4, cards, rng_script);
+    assert(got == 4);
+    assert(cards[0].edition == CARD_EDITION_POLYCHROME);
+    assert(cards[1].edition == CARD_EDITION_HOLOGRAPHIC);
+    assert(cards[2].edition == CARD_EDITION_FOIL);
+    assert(cards[3].edition == CARD_EDITION_NONE);
+}
+
 int main(void)
 {
     test_buffoon_normal_info();
@@ -439,6 +522,9 @@ int main(void)
     test_generate_standard_cards_caps_at_max_options();
     test_generate_standard_cards_handles_empty_request();
     test_generate_standard_cards_allows_duplicates();
+    test_generate_standard_cards_applies_modifier_rates();
+    test_generate_standard_cards_can_roll_plain_card();
+    test_generate_standard_cards_edition_thresholds();
     printf("All pack tests passed.\n");
     return 0;
 }

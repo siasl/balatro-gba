@@ -22,6 +22,10 @@ static const PackInfo s_pack_infos[] = {
 
 #define PACK_INFOS_COUNT ((int)(sizeof(s_pack_infos) / sizeof(s_pack_infos[0])))
 
+static CardEnhancement pack_roll_standard_enhancement(PackRngFunc rng);
+static CardEdition pack_roll_standard_edition(PackRngFunc rng);
+static CardSeal pack_roll_standard_seal(PackRngFunc rng);
+
 static const TarotInfo s_tarot_infos[TAROT_MAX] = {
     [TAROT_FOOL] = {
         TAROT_FOOL, "The Fool", 0, 0, CARD_ENHANCEMENT_NONE, false, false
@@ -271,13 +275,71 @@ int pack_generate_standard_card_options(
 
     for (int i = 0; i < count; i++)
     {
-        // Ordinary first-pass Standard cards intentionally carry only
-        // suit/rank. Duplicates are valid pack outcomes.
+        // Duplicates are valid pack outcomes. Modifier rolls use base-game
+        // Standard Pack rates; voucher multipliers can layer on later.
         out_cards[i].suit = (u8)(rng() % PACK_STANDARD_NUM_SUITS);
         out_cards[i].rank = (u8)(rng() % PACK_STANDARD_NUM_RANKS);
+        out_cards[i].enhancement = pack_roll_standard_enhancement(rng);
+        out_cards[i].edition = pack_roll_standard_edition(rng);
+        out_cards[i].seal = pack_roll_standard_seal(rng);
     }
 
     return count;
+}
+
+static CardEnhancement pack_roll_standard_enhancement(PackRngFunc rng)
+{
+    if ((rng() % PACK_STANDARD_RATE_DENOMINATOR) >= PACK_STANDARD_ENHANCEMENT_RATE)
+    {
+        return CARD_ENHANCEMENT_NONE;
+    }
+
+    static const CardEnhancement enhancements[] = {
+        CARD_ENHANCEMENT_BONUS,
+        CARD_ENHANCEMENT_MULT,
+        CARD_ENHANCEMENT_WILD,
+        CARD_ENHANCEMENT_GLASS,
+        CARD_ENHANCEMENT_STEEL,
+        CARD_ENHANCEMENT_STONE,
+        CARD_ENHANCEMENT_GOLD,
+        CARD_ENHANCEMENT_LUCKY,
+    };
+    return enhancements[rng() % (int)(sizeof(enhancements) / sizeof(enhancements[0]))];
+}
+
+static CardEdition pack_roll_standard_edition(PackRngFunc rng)
+{
+    int roll = rng() % PACK_STANDARD_RATE_DENOMINATOR;
+    if (roll < PACK_STANDARD_EDITION_POLYCHROME_RATE)
+    {
+        return CARD_EDITION_POLYCHROME;
+    }
+    if (roll < PACK_STANDARD_EDITION_POLYCHROME_RATE + PACK_STANDARD_EDITION_HOLOGRAPHIC_RATE)
+    {
+        return CARD_EDITION_HOLOGRAPHIC;
+    }
+    if (roll < PACK_STANDARD_EDITION_POLYCHROME_RATE + PACK_STANDARD_EDITION_HOLOGRAPHIC_RATE +
+                   PACK_STANDARD_EDITION_FOIL_RATE)
+    {
+        return CARD_EDITION_FOIL;
+    }
+    return CARD_EDITION_NONE;
+}
+
+static CardSeal pack_roll_standard_seal(PackRngFunc rng)
+{
+    if ((rng() % PACK_STANDARD_RATE_DENOMINATOR) >= PACK_STANDARD_SEAL_RATE)
+    {
+        return CARD_SEAL_NONE;
+    }
+
+    static const CardSeal seals[] = {
+        CARD_SEAL_GOLD,
+        CARD_SEAL_RED,
+        CARD_SEAL_BLUE,
+        CARD_SEAL_PURPLE,
+    };
+    return seals[rng() % (int)(sizeof(seals) / sizeof(seals[0]))];
 }
 
 const TarotInfo* tarot_get_info(TarotType type)

@@ -52,6 +52,23 @@ typedef enum CardEnhancement
     CARD_ENHANCEMENT_GOLD,
     CARD_ENHANCEMENT_LUCKY,
 } CardEnhancement;
+
+typedef enum CardEdition
+{
+    CARD_EDITION_NONE,
+    CARD_EDITION_FOIL,
+    CARD_EDITION_HOLOGRAPHIC,
+    CARD_EDITION_POLYCHROME,
+} CardEdition;
+
+typedef enum CardSeal
+{
+    CARD_SEAL_NONE,
+    CARD_SEAL_GOLD,
+    CARD_SEAL_RED,
+    CARD_SEAL_BLUE,
+    CARD_SEAL_PURPLE,
+} CardSeal;
 #endif
 
 struct JokerObject;
@@ -125,11 +142,20 @@ typedef struct TarotInfo
 #define PACK_STANDARD_MAX_OPTIONS 5
 #define PACK_STANDARD_NUM_SUITS   4
 #define PACK_STANDARD_NUM_RANKS   13
+#define PACK_STANDARD_RATE_DENOMINATOR          1000
+#define PACK_STANDARD_ENHANCEMENT_RATE          400
+#define PACK_STANDARD_EDITION_POLYCHROME_RATE   12
+#define PACK_STANDARD_EDITION_HOLOGRAPHIC_RATE  28
+#define PACK_STANDARD_EDITION_FOIL_RATE         40
+#define PACK_STANDARD_SEAL_RATE                 200
 
 typedef struct PackStandardCard
 {
     u8 suit;
     u8 rank;
+    CardEnhancement enhancement;
+    CardEdition edition;
+    CardSeal seal;
 } PackStandardCard;
 
 typedef enum PackOptionType
@@ -230,11 +256,13 @@ int pack_pick_distinct_tarots(
 );
 
 /**
- * @brief Pure helper: generate ordinary playing-card options for a Standard
- * Pack. Duplicates are allowed, matching the first-pass Standard Pack model.
+ * @brief Pure helper: generate playing-card options for a Standard Pack.
+ * Duplicates are allowed, matching the first-pass Standard Pack model.
  *
- * Generated cards have only suit/rank values. Enhancements, editions, and
- * seals are intentionally left to later slices.
+ * Base-game rates are applied independently: 40% enhancement, 8% total
+ * edition chance split as 1.2% Polychrome / 2.8% Holographic / 4% Foil,
+ * and 20% seal chance. Voucher modifiers are intentionally left to later
+ * slices because vouchers are not implemented yet.
  *
  * @param count      Number of playing-card options to generate.
  * @param out_cards  Destination array of size at least `count`, capped to
