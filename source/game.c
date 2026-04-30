@@ -6271,9 +6271,7 @@ static void s_pack_draw_standard_options_text(void)
 
     const char* selected_rank = "Card";
     const char* selected_suit = "";
-    const char* selected_enhancement = "";
-    const char* selected_edition = "";
-    const char* selected_seal = "";
+    const char* selected_modifier = "";
     if (_pack_selection_idx >= 0 && _pack_selection_idx < _pack_options_count)
     {
         CardObject* selected_card_object = _pack_card_option_objects[_pack_selection_idx];
@@ -6284,20 +6282,25 @@ static void s_pack_draw_standard_options_text(void)
             selected_suit = s_pack_standard_suit_display_name(selected_card->suit);
             if (selected_card->enhancement != CARD_ENHANCEMENT_NONE)
             {
-                selected_enhancement =
+                selected_modifier =
                     s_pack_standard_enhancement_display_name(
                         (CardEnhancement)selected_card->enhancement
                     );
             }
-            selected_edition =
-                s_pack_standard_edition_display_name((CardEdition)selected_card->edition);
-            selected_seal = s_pack_standard_seal_display_name((CardSeal)selected_card->seal);
+            else if (selected_card->edition != CARD_EDITION_NONE)
+            {
+                selected_modifier =
+                    s_pack_standard_edition_display_name((CardEdition)selected_card->edition);
+            }
+            else if (selected_card->seal != CARD_SEAL_NONE)
+            {
+                selected_modifier = s_pack_standard_seal_display_name((CardSeal)selected_card->seal);
+            }
         }
     }
 
     char pack_line[32];
     char selected_line[32];
-    char modifier_line[64];
     snprintf(
         pack_line,
         sizeof(pack_line),
@@ -6306,26 +6309,13 @@ static void s_pack_draw_standard_options_text(void)
         _pack_picks_remaining
     );
     snprintf(selected_line, sizeof(selected_line), "%s of %s", selected_rank, selected_suit);
-    snprintf(
-        modifier_line,
-        sizeof(modifier_line),
-        "%s%s%s%s%s",
-        selected_enhancement,
-        selected_enhancement[0] != '\0' && selected_edition[0] != '\0' ? " " : "",
-        selected_edition,
-        (selected_enhancement[0] != '\0' || selected_edition[0] != '\0') &&
-                selected_seal[0] != '\0'
-            ? " "
-            : "",
-        selected_seal
-    );
 
     Rect pack_line_rect = PACK_OPEN_TITLE_TEXT_RECT;
     Rect selected_line_rect = PACK_OPEN_DETAIL_TEXT_RECT;
     Rect modifier_line_rect = PACK_OPEN_EFFECT_TEXT_RECT;
     update_text_rect_to_center_str(&pack_line_rect, pack_line, SCREEN_LEFT);
     update_text_rect_to_center_str(&selected_line_rect, selected_line, SCREEN_LEFT);
-    update_text_rect_to_center_str(&modifier_line_rect, modifier_line, SCREEN_LEFT);
+    update_text_rect_to_center_str(&modifier_line_rect, selected_modifier, SCREEN_LEFT);
 
     tte_printf(
         "#{P:%d,%d; cx:0x%X000}%s",
@@ -6341,14 +6331,14 @@ static void s_pack_draw_standard_options_text(void)
         TTE_WHITE_PB,
         selected_line
     );
-    if (modifier_line[0] != '\0')
+    if (selected_modifier[0] != '\0')
     {
         tte_printf(
             "#{P:%d,%d; cx:0x%X000}%s",
             modifier_line_rect.left,
             modifier_line_rect.top,
             TTE_WHITE_PB,
-            modifier_line
+            selected_modifier
         );
     }
 }
