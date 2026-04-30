@@ -7133,8 +7133,8 @@ static bool s_pack_target_card_is_after(CardObject* lhs, CardObject* rhs)
         return true;
 
     if (lhs->card->suit != rhs->card->suit)
-        return lhs->card->suit > rhs->card->suit;
-    return lhs->card->rank > rhs->card->rank;
+        return lhs->card->suit < rhs->card->suit;
+    return lhs->card->rank < rhs->card->rank;
 }
 
 static void s_pack_sort_target_cards_by_suit(void)
