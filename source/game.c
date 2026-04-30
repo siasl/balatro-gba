@@ -5869,6 +5869,66 @@ static const char* s_pack_standard_suit_display_name(u8 suit)
     return suit < NUM_ELEM_IN_ARR(suit_names) ? suit_names[suit] : "?";
 }
 
+static const char* s_pack_standard_enhancement_display_name(CardEnhancement enhancement)
+{
+    switch (enhancement)
+    {
+        case CARD_ENHANCEMENT_BONUS:
+            return "Bonus Card";
+        case CARD_ENHANCEMENT_MULT:
+            return "Mult Card";
+        case CARD_ENHANCEMENT_WILD:
+            return "Wild Card";
+        case CARD_ENHANCEMENT_GLASS:
+            return "Glass Card";
+        case CARD_ENHANCEMENT_STEEL:
+            return "Steel Card";
+        case CARD_ENHANCEMENT_STONE:
+            return "Stone Card";
+        case CARD_ENHANCEMENT_GOLD:
+            return "Gold Card";
+        case CARD_ENHANCEMENT_LUCKY:
+            return "Lucky Card";
+        case CARD_ENHANCEMENT_NONE:
+        default:
+            return "";
+    }
+}
+
+static const char* s_pack_standard_edition_display_name(CardEdition edition)
+{
+    switch (edition)
+    {
+        case CARD_EDITION_FOIL:
+            return "Foil";
+        case CARD_EDITION_HOLOGRAPHIC:
+            return "Holographic";
+        case CARD_EDITION_POLYCHROME:
+            return "Polychrome";
+        case CARD_EDITION_NONE:
+        default:
+            return "";
+    }
+}
+
+static const char* s_pack_standard_seal_display_name(CardSeal seal)
+{
+    switch (seal)
+    {
+        case CARD_SEAL_GOLD:
+            return "Gold Seal";
+        case CARD_SEAL_RED:
+            return "Red Seal";
+        case CARD_SEAL_BLUE:
+            return "Blue Seal";
+        case CARD_SEAL_PURPLE:
+            return "Purple Seal";
+        case CARD_SEAL_NONE:
+        default:
+            return "";
+    }
+}
+
 static void s_pack_clear_text(void);
 static void s_pack_refresh_ui(void);
 static void s_pack_draw_standard_options_text(void);
@@ -6211,18 +6271,33 @@ static void s_pack_draw_standard_options_text(void)
 
     const char* selected_rank = "Card";
     const char* selected_suit = "";
+    const char* selected_enhancement = "";
+    const char* selected_edition = "";
+    const char* selected_seal = "";
     if (_pack_selection_idx >= 0 && _pack_selection_idx < _pack_options_count)
     {
         CardObject* selected_card_object = _pack_card_option_objects[_pack_selection_idx];
         if (selected_card_object != NULL && selected_card_object->card != NULL)
         {
-            selected_rank = s_pack_standard_rank_display_name(selected_card_object->card->rank);
-            selected_suit = s_pack_standard_suit_display_name(selected_card_object->card->suit);
+            Card* selected_card = selected_card_object->card;
+            selected_rank = s_pack_standard_rank_display_name(selected_card->rank);
+            selected_suit = s_pack_standard_suit_display_name(selected_card->suit);
+            if (selected_card->enhancement != CARD_ENHANCEMENT_NONE)
+            {
+                selected_enhancement =
+                    s_pack_standard_enhancement_display_name(
+                        (CardEnhancement)selected_card->enhancement
+                    );
+            }
+            selected_edition =
+                s_pack_standard_edition_display_name((CardEdition)selected_card->edition);
+            selected_seal = s_pack_standard_seal_display_name((CardSeal)selected_card->seal);
         }
     }
 
     char pack_line[32];
     char selected_line[32];
+    char modifier_line[64];
     snprintf(
         pack_line,
         sizeof(pack_line),
@@ -6231,11 +6306,26 @@ static void s_pack_draw_standard_options_text(void)
         _pack_picks_remaining
     );
     snprintf(selected_line, sizeof(selected_line), "%s of %s", selected_rank, selected_suit);
+    snprintf(
+        modifier_line,
+        sizeof(modifier_line),
+        "%s%s%s%s%s",
+        selected_enhancement,
+        selected_enhancement[0] != '\0' && selected_edition[0] != '\0' ? " " : "",
+        selected_edition,
+        (selected_enhancement[0] != '\0' || selected_edition[0] != '\0') &&
+                selected_seal[0] != '\0'
+            ? " "
+            : "",
+        selected_seal
+    );
 
     Rect pack_line_rect = PACK_OPEN_TITLE_TEXT_RECT;
     Rect selected_line_rect = PACK_OPEN_DETAIL_TEXT_RECT;
+    Rect modifier_line_rect = PACK_OPEN_EFFECT_TEXT_RECT;
     update_text_rect_to_center_str(&pack_line_rect, pack_line, SCREEN_LEFT);
     update_text_rect_to_center_str(&selected_line_rect, selected_line, SCREEN_LEFT);
+    update_text_rect_to_center_str(&modifier_line_rect, modifier_line, SCREEN_LEFT);
 
     tte_printf(
         "#{P:%d,%d; cx:0x%X000}%s",
@@ -6251,6 +6341,16 @@ static void s_pack_draw_standard_options_text(void)
         TTE_WHITE_PB,
         selected_line
     );
+    if (modifier_line[0] != '\0')
+    {
+        tte_printf(
+            "#{P:%d,%d; cx:0x%X000}%s",
+            modifier_line_rect.left,
+            modifier_line_rect.top,
+            TTE_WHITE_PB,
+            modifier_line
+        );
+    }
 }
 
 static void s_pack_clear_target_selection(void)
