@@ -4,7 +4,7 @@ This file is a quick architectural map for agentic coding runs. It is meant to h
 
 ## Project Summary
 
-Balatro-GBA is a Game Boy Advance demake of Balatro written in C using devkitARM/libtonc and Maxmod. The current game is a playable minimal Balatro-style run loop: splash screen, main menu, blind selection, round play, scoring, round-end cashout, a typed-item shop with jokers plus Buffoon/Celestial/Arcana Packs, win/lose, and restart.
+Balatro-GBA is a Game Boy Advance demake of Balatro written in C using devkitARM/libtonc and Maxmod. The current game is a playable minimal Balatro-style run loop: splash screen, main menu, blind selection, round play, scoring, round-end cashout, a typed-item shop with jokers plus Buffoon/Celestial/Arcana/Standard Packs, win/lose, and restart.
 
 It is not a full Balatro implementation yet. See `FEATURE_STATUS.md` for the current implemented/not-implemented matrix and `docs/specs/` for implementation specs for planned systems.
 
@@ -41,9 +41,10 @@ This file should stay practical. If you discover a costly invariant, workflow tr
 - Sprites have ownership. Destroying `CardObject` or `JokerObject` normally destroys its sprite object too.
 - Card array order and visual order differ. Hand selection index is converted through `hand_sel_idx_to_card_idx()`.
 - Sorting/reordering cards destroys and recreates sprites to preserve object layers.
-- Shop logic now routes through a `ShopItem` wrapper in `source/game.c`. Jokers plus Buffoon, Celestial, and first-pass Arcana Pack items are generated today; other shop families remain pending.
+- Shop logic now routes through a `ShopItem` wrapper in `source/game.c`. Jokers plus Buffoon, Celestial, Arcana, and first-pass Standard Pack items are generated today; other shop families remain pending.
 - Boss blinds exist as data/graphics with an effect metadata layer. Wall/Vessel requirements, Water/Needle limits, suit-debuff scoring, and Eye/Mouth/Psychic hand-restriction validation are wired, but most boss effects are still pending.
-- The card model includes suit/rank plus enhancement, edition, and seal fields. Bonus, Mult, Steel, Gold, and Wild helpers are wired, and Arcana Packs can acquire those enhancements immediately; most modifier rendering behavior is still pending.
+- Tags: each ante pre-rolls a Tag for the Small and Big Blind in `_blind_tags[]` and previews them as 8x8 sprites next to the blinds on the blind-select screen. Sprites use `TAG_PB_SMALL` (15) and `TAG_PB_BIG` (14), reserved by lowering `JOKER_LAST_PB`. Tile data and palettes live in `graphics/tags.png`, pre-processed by `scripts/quantize_tags.py` into 16 sub-palettes packed in `tagsPal[256]`; runtime copies the sub-palette for tag `gfx_index % 16`. Skipping a blind applies its previewed Tag: Investment/Handy/Garbage pay on skip, Coupon queues in `_pending_tags` and drains inside `game_shop_create_items()`. Re-roll happens once per ante alongside the boss-blind reroll. Buffoon Tag and the rest of the roster are deferred.
+- The card model includes suit/rank plus enhancement, edition, and seal fields. Bonus, Mult, Steel, Gold, and Wild helpers are wired, and Arcana Packs can acquire those enhancements immediately. First-pass enhancement visuals are rendered by recoloring each card's copied OBJ tile slot in `source/card.c`; editions/seals and some modifier behavior remain pending.
 - GBA constraints matter: prefer small static tables, predictable memory, and cheap per-frame logic.
 
 ## Engineering Style
@@ -100,6 +101,14 @@ Run host tests:
 ```sh
 tests/run_tests.sh
 ```
+
+Build ROM with emulator debug logging for slow frames:
+
+```sh
+make PERF_LOG=1
+```
+
+This uses tonc's no$gba debug output path and logs post-VBlank work frames that cross the configured cycle threshold.
 
 Run an individual host-test directory:
 
@@ -226,7 +235,7 @@ Files:
 
 `CardObject` wraps a `Card*`, `SpriteObject*`, and selected flag.
 
-Card modifier storage and Wild suit helpers exist, but most enhancement, edition, seal, Stone, debuff, and rendering behavior is still not implemented. Specs for completing those systems are in `docs/specs/playing-card-modifiers.md`.
+Card modifier storage, Wild suit helpers, and first-pass enhancement recolor visuals exist, but editions, seals, Stone, Lucky, and several full modifier behaviors are still not implemented. Specs for completing those systems are in `docs/specs/playing-card-modifiers.md`.
 
 Hand values are level-aware through `hand_levels`. New runs reset each hand to level 1, and Royal Flush follows the Straight Flush upgrade path while retaining its display name.
 
@@ -377,8 +386,9 @@ Shop code currently lives in `source/game.c`.
 
 Current assumptions:
 
-- Shop uses typed `ShopItem` wrappers. Item kinds are `SHOP_ITEM_JOKER` and `SHOP_ITEM_PACK` (Buffoon, Celestial, and first-pass Arcana for now). Pack shop items use dedicated pack preview sprites (`joker == NULL`) and store `PackType`/`PackSize`.
+- Shop uses typed `ShopItem` wrappers. Item kinds are `SHOP_ITEM_JOKER` and `SHOP_ITEM_PACK` (Buffoon, Celestial, Arcana, and first-pass Standard for now). Pack shop items use dedicated pack preview sprites (`joker == NULL`) and store `PackType`/`PackSize`.
 - Arcana Pack targeting builds temporary `CardObject` views over persistent run `Card` pointers from deck/discard/hand, then destroys only the temporary wrappers after apply/cancel.
+- Standard Pack choices build generated ordinary `Card` options and temporary `CardObject` views. Chosen cards transfer into discard-pile ownership so they enter future deck shuffles; the temporary view is detached before cleanup. Unchosen generated cards are destroyed, and duplicates are allowed for this first pass.
 - `MAX_SHOP_JOKERS` is 2.
 - `MAX_SHOP_PACKS` is 2, displayed side by side in the lower-right pack area.
 - Shop items are stored as `ShopItem*` in `_shop_items_list`.
@@ -448,6 +458,7 @@ Cards:
 
 - Card sprites come from `deck_gfx`.
 - `source/card.c` maps suit/rank to tile offsets.
+- Enhancement visuals mutate the per-card copied OBJ tile memory after the base card copy. This avoids extra overlay sprites and keeps movement, sorting, scoring, and Arcana target views on the existing `CardObject` path.
 
 Jokers:
 
@@ -585,8 +596,8 @@ Recommended implementation order:
 - Current deck max-size calculation is tailored to current 52-card/no-modifier assumptions.
 - Joker copy effects need care to avoid Blueprint/Brainstorm loops.
 - Suit-debuff blinds reuse `card_has_suit_for_scoring()`, so Wild cards are treated as debuffed by every suit boss.
-- Shop generation currently covers jokers, Buffoon Packs, Celestial Packs, and first-pass Arcana Packs, even though the storage/buy/reroll path is typed for broader shop families.
-- Main menu supports the normal play path and a shop-testing shortcut. Other menu paths remain unimplemented.
+- Shop generation currently covers jokers, Buffoon Packs, Celestial Packs, first-pass Arcana Packs, and first-pass Standard Packs, even though the storage/buy/reroll path is typed for broader shop families.
+- Main menu supports the normal play path, an enhanced-opening-hand debug start, and a shop-testing shortcut. Other menu paths remain unimplemented.
 - `PAUSE_GAME` is still not a real pause menu; it is currently used as a debug Planet-upgrade shortcut during `HAND_SELECT`.
 - `PEEK_DECK` is still unimplemented.
 
@@ -627,3 +638,33 @@ Add card modifiers:
 3. Add helper APIs in `source/card.c`.
 4. Integrate scoring in `source/game.c`.
 5. Update hand analysis only for modifiers that affect hand formation.
+
+<!-- gortex:communities:start -->
+<!-- gortex:skills:start -->
+## Community Skills
+
+| Area | Description | Skill |
+|------|-------------|-------|
+| Source | 30 symbols | `/gortex-source` |
+| Source | 29 symbols | `/gortex-source` |
+| Source | 16 symbols | `/gortex-source` |
+| Include | 15 symbols | `/gortex-include` |
+| Include | 14 symbols | `/gortex-include` |
+| Source | 12 symbols | `/gortex-source` |
+| Pack | 11 symbols | `/gortex-pack` |
+| Source | 9 symbols | `/gortex-source` |
+| Source | 8 symbols | `/gortex-source` |
+| Source | 8 symbols | `/gortex-source` |
+| Source | 8 symbols | `/gortex-source` |
+| Include | 8 symbols | `/gortex-include` |
+| Include | 8 symbols | `/gortex-include` |
+| Source | 8 symbols | `/gortex-source` |
+| Include | 7 symbols | `/gortex-include` |
+| Doxygen Awesome | 7 symbols | `/gortex-doxygen-awesome` |
+| Source | 6 symbols | `/gortex-source` |
+| Source | 6 symbols | `/gortex-source` |
+| Source | 6 symbols | `/gortex-source` |
+| Source | 6 symbols | `/gortex-source` |
+<!-- gortex:skills:end -->
+
+<!-- gortex:communities:end -->

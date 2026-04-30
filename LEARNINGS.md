@@ -83,7 +83,7 @@ Use the scope ladder when deciding where a new insight belongs:
 - Debuffs should have an explicit source of truth separate from visuals.
 - Suit-debuff helpers intentionally reuse `card_has_suit_for_scoring()`, so Wild cards count as debuffed for every suit boss unless that policy is changed deliberately.
 - Score requirement modifiers should live in blind helpers, not ad hoc score comparisons.
-- Skipping a blind currently only advances blind state; tag rewards are a separate missing system.
+- Skipping a blind awards a Tag (see `include/tag.h`). Money tags resolve at skip time; tags that mutate the next shop are pushed onto a pending queue and drained inside `game_shop_create_items()`. Reroll re-enters that function, so any "next shop" tag must be one-shot — drained on the first generation of the visit, not re-applied on reroll — or it will silently re-discount items.
 
 ## Shop and Economy
 
@@ -98,6 +98,7 @@ Use the scope ladder when deciding where a new insight belongs:
 
 - Text erasure is as important as text drawing. TTE does not automatically clear old longer strings.
 - Button highlights are often palette writes. Palette reuse can make an innocent color change affect multiple UI elements.
+- Playing-card enhancement visuals should prefer mutating the copied per-card OBJ tile slot before adding separate overlay sprites. The card path already recreates tiles for hand, played, discard, and Arcana target views, while extra sprites would spend scarce `SpriteObject`, affine, OAM-layer, and cleanup capacity.
 - Background panel animations often copy screenblock rectangles. Off-by-one tile errors are easy and visible.
 - Shop popup art is animated by copying 8x8 screenblock tiles. Keep animated outer panel edges aligned to tile rows/columns, and update the shop-specific animation rect when the PNG gains or loses tile columns.
 - If a PNG is restored with an older timestamp than its generated `build/*.s` output, `make` may reuse stale generated graphics. Run `make clean` or `touch` the PNG before rebuilding.

@@ -9,17 +9,18 @@ The project is best described as a playable minimal Balatro-style run loop rathe
 | Area | Status | Notes |
 | --- | --- | --- |
 | Boot and splash flow | Implemented | Disclaimer splash screen, timed/keypress skip, and looping main theme after splash. |
-| Main menu | Partially implemented | Main menu background and animated ace are implemented. Normal run start and a shop-testing shortcut are active. |
+| Main menu | Partially implemented | Main menu background and animated ace are implemented. Normal run start, an enhanced-opening-hand debug start, and a shop-testing shortcut are active. |
 | Run loop | Implemented | Start run, select blind, play round, score, cash out, visit shop, advance blinds/antes, win or lose. |
-| Card play | Implemented | Standard 52-card deck, draw, select up to 5 cards, play, discard, refill hand, sort by rank/suit, reorder cards by holding A. |
+| Card play | Implemented | Standard 52-card deck, draw, select up to 5 cards, inspect focused cards with L, play, discard, refill hand, sort by rank/suit, reorder cards by holding A. |
 | Poker hand detection | Implemented | High Card through Flush Five are represented; hand values are now level-aware and reset per run. |
 | Scoring pipeline | Implemented | Base/current hand chips/mult, individual scoring-card chips, joker scoring phases, score accumulation animation, win/lose check. |
 | Blinds | Partially implemented | Small, Big, Boss, and Showdown blind tokens/rewards/requirements exist. Wall/Vessel score requirements, Water/Needle round limits, suit-debuff scoring for Club/Goad/Head/Window, and Eye/Mouth/Psychic hand-restriction validation are wired. |
 | Shop | Partially implemented | Shop generation/storage now uses a typed shop-item wrapper. The shop shows two joker offer slots plus a separate visible Buffoon/Celestial/Arcana/Standard Pack area; vouchers, consumable inventory, and other item families are pending. |
 | Economy | Partially implemented | Money, blind rewards, remaining-hand rewards, interest, joker prices, sell values, and reroll costs are implemented. No debt/credit-card behavior or voucher/economy modifiers. |
+| Tags | Partially implemented | First-pass Tag system awards Investment/Handy/Garbage/Coupon when Small or Big Blind is skipped; money tags pay on skip and Coupon discounts the next shop's first joker and first pack. Other tags are not implemented. |
 | Jokers | Partially implemented | 53 joker registry entries exist, with many working effects. Most Balatro jokers are absent. |
 | Joker editions | Not implemented | Edition constants and price deltas exist, but new jokers are always base edition and edition effects are not applied. |
-| Playing card modifiers | Partially implemented | Cards store enhancement, edition, and seal fields. Bonus, Mult, Steel, Gold, and Wild have helper/scoring support. Arcana Tarots can now acquire those enhancements immediately; editions/seals and modifier-specific card art are not implemented. |
+| Playing card modifiers | Partially implemented | Cards store enhancement, edition, and seal fields. Bonus, Mult, Steel, Gold, and Wild have helper/scoring support. Arcana Tarots can now acquire those enhancements immediately. Bonus, Mult, Wild, Glass, Steel, and Gold have first-pass recolor visuals; editions/seals and full modifier behavior are not implemented. |
 | Consumables | Partially implemented | Planet-to-hand mapping, hand-level upgrade helpers, real Planet acquisition through Celestial Packs, and immediate-use Tarot acquisition through Arcana Packs are implemented. There is no consumable inventory. |
 | Packs | Partially implemented | Buffoon, Celestial, Arcana, and Standard Packs are wired through the pack data model, `GAME_STATE_PACK_OPEN`, and shop-slot integration. Buffoon choices offer jokers; Celestial choices offer distinct Planet card sprites; Arcana shows randomized recipient playing-card views and distinct Tarot card sprites together; Standard choices offer playing cards with base-game modifier rates shown with temporary card views. Spectral packs and full tooltips are not implemented. |
 | Deck/back selection | Not implemented | Runs start with a basic 52-card deck with Red Deck-style hand/discard counts; first-pass Standard Packs can add duplicate cards during a run. |
@@ -33,7 +34,7 @@ The project is best described as a playable minimal Balatro-style run loop rathe
 ## Implemented Gameplay Flow
 
 - Disclaimer splash screen with countdown and key skip.
-- Main menu with animated ace card, normal run start, and a shop-testing shortcut.
+- Main menu with animated ace card, normal run start, an enhanced-opening-hand debug start, and a shop-testing shortcut.
 - Run initialization with:
   - 52 standard cards.
   - Starting ante 1.
@@ -52,6 +53,7 @@ The project is best described as a playable minimal Balatro-style run loop rathe
   - Playing selected cards.
   - Discarding selected cards.
   - Sorting by rank or suit.
+  - Inspecting the focused hand card's enhancement and modifier text with L.
   - Moving/reordering held cards.
   - Moving/reordering held jokers.
   - Debug `START` shortcut during hand selection to apply the current hand's matching Planet upgrade.
@@ -305,10 +307,19 @@ Not implemented:
 - Vouchers.
 - Consumable inventory.
 - Non-joker/non-pack shop item families.
-- Coupon/sale mechanics.
 - Economy modifiers from vouchers or deck backs.
-- Tags from skipping blinds.
 - Credit Card-style debt behavior.
+
+Partially implemented (Tags first slice):
+
+- Each ante's blind-select screen pre-rolls a Tag for both Small and Big Blind and previews them as 8x8 sprites next to each blind. Skipping awards the previewed Tag for that blind.
+- Tag pool is Investment, Handy, Garbage, Coupon (all min ante 1).
+- Investment Tag pays a flat $25 immediately on skip.
+- Handy Tag pays $1 per `max_hands` immediately on skip (first-pass formula; full Balatro uses cumulative hands played, which is not yet tracked).
+- Garbage Tag pays $1 per `max_discards` immediately on skip (same first-pass deviation).
+- Coupon Tag is queued at skip and applied once when the next shop creates its items: the first joker shop item and the first pack shop item are set to $0. Reroll does not re-apply the discount.
+- Blind-select view shows the rolled tag's 8x8 sprite from `graphics/tags.png` plus a text banner naming it. The PNG is processed once by `scripts/quantize_tags.py` into a 192x8 8-bit indexed image with a 256-entry palette laid out as 16 sub-palettes of 16 colors each; tag i uses sub-palette (i mod 16). Tag art is loaded into the reserved OBJ palette bank (`TAG_PB`) and a fixed OBJ tile slot at draw time.
+- Buffoon Tag is intentionally deferred until the shop pack area can host an extra free pack slot. Double, Negative, Orbital, and other higher-complexity tags are out of scope for this slice.
 
 ## Implemented UI, Graphics, and Audio
 
@@ -325,6 +336,7 @@ Implemented graphics/UI:
 - Blind-select background/panel.
 - Affine background layer and HBlank handling.
 - Card sprites.
+- First-pass recolor visuals for Bonus, Mult, Wild, Glass, Steel, and Gold playing-card enhancements.
 - Joker sprites.
 - Blind token sprites.
 - Text rendering using the custom system font.
@@ -383,7 +395,7 @@ Major gameplay systems absent:
 - Full joker roster.
 - Joker stickers.
 - Joker editions and negative joker capacity effects.
-- Full playing card enhancement acquisition/rendering.
+- Full playing card enhancement roster and behavior.
 - Playing card seal scoring/rendering.
 - Playing card edition scoring/rendering.
 - Full Tarot roster and delayed-use Tarot inventory. Arcana Packs currently support only immediate-use Empress, Hierophant, Lovers, Chariot, and Devil enhancement effects.
@@ -424,7 +436,7 @@ Card system gaps:
 Blind system gaps:
 
 - Blind types are visually/data-defined, but most unique restrictions and side effects are still missing.
-- Skipping blinds does not award tags.
+- Skipping blinds awards a first-pass Tag (Investment/Handy/Garbage/Coupon); the broader Tag roster, weighted rolling, and Tag sprite UI are not implemented.
 - Showdown blinds exist in data/graphics flow, but their special effects are missing.
 
 Shop gaps:

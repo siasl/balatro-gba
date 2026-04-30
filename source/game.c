@@ -23,6 +23,8 @@
 #include "soundbank.h"
 #include "splash_screen.h"
 #include "sprite.h"
+#include "tag.h"
+#include "tags.h"
 #include "tonc_memdef.h"
 #include "util.h"
 
@@ -50,10 +52,12 @@
 // SE sizes
 #define ROUND_END_BLACK_PANEL_INIT_BOTTOM_SE 12
 
-#define MAIN_MENU_BUTTONS             2
-#define MAIN_MENU_IMPLEMENTED_BUTTONS 2 // Remove this once all buttons are implemented
-#define MAIN_MENU_PLAY_BTN_IDX        0
-#define MAIN_MENU_TEST_SHOP_BTN_IDX   1
+#define MAIN_MENU_BUTTONS                  3
+#define MAIN_MENU_IMPLEMENTED_BUTTONS      3 // Remove this once all buttons are implemented
+#define MAIN_MENU_PLAY_BTN_IDX             0
+#define MAIN_MENU_TEST_ENHANCED_HAND_IDX   1
+#define MAIN_MENU_TEST_SHOP_BTN_IDX        2
+#define MAIN_MENU_TEST_OPTION_SPACING_PX   40
 
 // TODO: Properly define and use
 #define MENU_POP_OUT_ANIM_FRAMES 20
@@ -216,6 +220,28 @@ static void noop(GameVariables* vars)
 {
 }
 
+static void s_reroll_blind_tags(void);
+static void s_tag_previews_show_all(void);
+static void s_tag_sprite_destroy_all(void);
+static int s_current_blind_tag_slot(void);
+static int s_tag_preview_x_for_slot(int slot);
+static int s_tag_preview_y_for_slot(int slot);
+static int s_current_blind_token(void);
+static int s_focused_blind_tag_slot(void);
+static bool s_blind_select_focused_blind_is_current(void);
+static bool s_blind_select_focused_blind_can_skip(void);
+static inline void s_blind_tag_banner_refresh(void);
+static inline void s_blind_tag_banner_erase(void);
+static void s_blind_tag_banner_update_for_selection(void);
+static inline void s_boss_blind_info_erase(void);
+static void s_boss_blind_info_update_for_selection(void);
+static void s_blind_select_info_update_for_selection(void);
+static void s_blind_select_banner_print_wrapped(const char* text);
+static void s_blind_select_info_background_draw(void);
+static void s_blind_select_info_clear(void);
+static inline void s_blind_focus_cursor_erase(void);
+static void s_blind_focus_cursor_refresh(void);
+
 // These functions need to be forward declared
 // so they're visible to the state_info array,
 // and the sub-state function tables.
@@ -275,7 +301,7 @@ static void sync_card_debuff_visual(CardObject* card_object);
 static u32 apply_fixed_xmult(u32 base_value, FIXED xmult);
 static bool game_debug_apply_planet_to_selected_hand(void);
 static void game_debug_cycle_suit_debuff_blind(void);
-static void seed_test_shop_debug_cards(void);
+static void game_debug_enhance_opening_hand(void);
 static int deck_get_size(void);
 static int deck_get_max_size(void);
 static void increment_blind(enum BlindState increment_reason);
@@ -361,8 +387,10 @@ static void erase_price_under_sprite_object(SpriteObject* sprite_object);
 static void print_price_under_sprite_object(SpriteObject* sprite_object, int price);
 static void erase_pack_price_under_sprite_object(SpriteObject* sprite_object);
 static void print_pack_price_under_sprite_object(SpriteObject* sprite_object, int price);
+static void draw_joker_info_background(void);
 static void clear_joker_info(void);
 static void show_joker_info(JokerObject* joker_object);
+static void show_card_info(CardObject* card_object);
 static void show_pack_info(PackType pack_type, PackSize pack_size, int price);
 static void game_round_end_extend_black_panel_down(int black_panel_bottom);
 static void shop_items_clear(bool return_to_pool);
@@ -456,8 +484,12 @@ static const Rect BLIND_REQ_TEXT_RECT       = {32,      24,     64,     32  };
 static const Rect SHOP_PRICES_TEXT_RECT     = {72,      56,     192,    160 };
 static const Rect JOKER_INFO_TEXT_RECT      = {0,       128,    240,    152 };
 static const Rect JOKER_INFO_BG_RECT        = {0,       16,     29,     18  };
+static const Rect BLIND_SELECT_INFO_TEXT_RECT = {8,     8,      64,     72  };
+static const Rect BLIND_SELECT_INFO_BG_RECT = {0,       1,      8,      9   };
 
 static const Rect SINGLE_BLIND_SEL_REQ_SCORE_RECT = {80, 120,    104,     128  };
+
+static const Rect BLIND_FOCUS_CURSOR_RECT    = {72,      40,     200,    56  };
 
 // Rects with UNDEFINED are only used in tte_printf, they need to be fully defined
 // to be used with tte_erase_rect_wrapper()
@@ -504,6 +536,16 @@ static int game_speed = 1;
 static enum BackgroundId background = BG_NONE;
 static bool joker_info_visible = false;
 static SE joker_info_bg_restore[3][30] = {0};
+// IMPORTANT: BLIND_SELECT_INFO_BG_RECT is {0,1,8,9}. rect_height/rect_width
+// inclusive of both endpoints, so the rect is 9 tiles x 9 tiles. The save/
+// restore loops below MUST clamp to these dimensions (use the *_BUF_ROWS /
+// *_BUF_COLS constants) -- exceeding either OOB-writes into hand_run_state in
+// hand_levels.c, manifesting as random hand levels (e.g. High Card jumping
+// to "Lv.22") whenever the boss/tag banner repaints during blind select.
+#define BLIND_SELECT_INFO_BUF_ROWS 9
+#define BLIND_SELECT_INFO_BUF_COLS 9
+static SE blind_select_info_bg_restore[BLIND_SELECT_INFO_BUF_ROWS][BLIND_SELECT_INFO_BUF_COLS] = {0};
+static bool blind_select_info_visible = false;
 
 static StateInfo state_info[] = {
 #define DEF_STATE_INFO(stateEnum, init_fn, update_fn, exit_fn) \
@@ -684,6 +726,7 @@ static int selection_x = 0;
 static int selection_y = 0;
 
 static bool sort_by_suit = false;
+static bool debug_deal_enhanced_opening_hand = false;
 
 static List _owned_jokers_list;
 static List _discarded_jokers_list;
@@ -691,6 +734,38 @@ static List _expired_jokers_list;
 
 BITSET_DEFINE(_avail_jokers_bitset, MAX_DEFINABLE_JOKERS)
 static List _shop_items_list;
+
+// Tags awarded by skipping Small/Big blinds. Money tags are realized at skip
+// time; shop-time tags (Coupon) are queued here and drained when the next
+// shop creates its items. See include/tag.h.
+static PendingTags _pending_tags;
+// Pre-rolled tag for each skippable blind in the current ante. Index 0 is
+// Small, 1 is Big. TAG_MAX means "not rolled yet". Re-rolled on ante advance.
+#define TAG_SLOT_SMALL 0
+#define TAG_SLOT_BIG   1
+#define TAG_SLOT_COUNT 2
+static TagType _blind_tags[TAG_SLOT_COUNT] = {TAG_MAX, TAG_MAX};
+
+// Sprites that preview the rolled tag next to each Small/Big blind on the
+// blind-select screen. Allocated when entering BLIND_SELECT and destroyed on
+// exit so they don't bleed into other states.
+static Sprite* _blind_tag_sprites[TAG_SLOT_COUNT] = {NULL, NULL};
+static bool _blind_tag_banner_visible = false;
+static int _blind_tag_banner_slot = -1;
+static TagType _blind_tag_banner_type = TAG_MAX;
+static bool _boss_blind_info_visible = false;
+static enum BlindType _boss_blind_info_type = BLIND_TYPE_MAX;
+// Fixed OBJ-tile slots reserved for the two preview sprites' tiles.
+// Sits in charblock 0 past the joker tile range; sprite_index slots picked
+// deliberately above any in-game OAM allocation.
+#define TAG_BANNER_TID_BASE      500
+#define TAG_BANNER_SPRITE_INDEX_BASE 100
+
+// Pixel positions for tag preview sprites inside the blind-select panel. The
+// current blind panel is raised by one tile, so y is adjusted per slot.
+#define TAG_PREVIEW_SMALL_X 79
+#define TAG_PREVIEW_BIG_X   119
+#define TAG_PREVIEW_BASE_Y  144
 
 typedef enum ShopItemType
 {
@@ -1123,6 +1198,9 @@ void game_init()
     init_unbeaten_blinds_list(true);
     boss_rolled_this_ante = false;
 
+    pending_tags_clear(&_pending_tags);
+    s_reroll_blind_tags();
+
     blind_tokens_init();
 }
 
@@ -1372,6 +1450,30 @@ int get_game_speed(void)
 void set_game_speed(int new_game_speed)
 {
     game_speed = new_game_speed;
+}
+
+int game_get_state_debug(void)
+{
+    return game_state;
+}
+
+int game_get_substate_debug(void)
+{
+    if (game_state < 0 || game_state >= GAME_STATE_MAX)
+    {
+        return UNDEFINED;
+    }
+    return state_info[game_state].substate;
+}
+
+int game_get_hand_state_debug(void)
+{
+    return hand_state;
+}
+
+int game_get_play_state_debug(void)
+{
+    return play_state;
 }
 
 u32 get_chips(void)
@@ -1925,6 +2027,8 @@ void change_background_legacy(enum BackgroundId id)
         {
             boss_rolled_this_ante = true;
             reroll_boss_blind(false);
+            // Roll fresh per-ante tags alongside the boss.
+            s_reroll_blind_tags();
         }
 
         for (int i = 0; i < NUM_BLINDS_PER_ANTE; i++)
@@ -2397,17 +2501,30 @@ static void game_debug_cycle_suit_debuff_blind(void)
     );
 }
 
-static void seed_test_shop_debug_cards(void)
+static void game_debug_enhance_opening_hand(void)
 {
-    if (deck_top < 3)
+    static const CardEnhancement enhancements[] = {
+        CARD_ENHANCEMENT_BONUS,
+        CARD_ENHANCEMENT_MULT,
+        CARD_ENHANCEMENT_WILD,
+        CARD_ENHANCEMENT_GLASS,
+        CARD_ENHANCEMENT_STEEL,
+        CARD_ENHANCEMENT_GOLD,
+    };
+
+    int cards_to_enhance = hand_size;
+    if (cards_to_enhance > deck_get_size())
     {
-        return;
+        cards_to_enhance = deck_get_size();
     }
 
-    card_set_enhancement(deck[0], CARD_ENHANCEMENT_BONUS);
-    card_set_enhancement(deck[1], CARD_ENHANCEMENT_MULT);
-    card_set_enhancement(deck[2], CARD_ENHANCEMENT_STEEL);
-    card_set_enhancement(deck[3], CARD_ENHANCEMENT_GOLD);
+    for (int i = 0; i < cards_to_enhance; i++)
+    {
+        Card* card = deck[deck_top - i];
+        CardEnhancement enhancement =
+            enhancements[rand() % (int)NUM_ELEM_IN_ARR(enhancements)];
+        card_set_enhancement(card, enhancement);
+    }
 }
 
 static bool can_discard_hand(void)
@@ -2451,6 +2568,419 @@ static void increment_blind(enum BlindState increment_reason)
             blinds_states[BOSS_BLIND] = BLIND_STATE_UPCOMING; // Set the next blind to upcoming
             break;
     }
+}
+
+// Roll fresh tags for both Small and Big blind slots in the current ante.
+// Called at run start and whenever a new ante's blind-select screen is first
+// shown. Tags persist until skipped or the ante completes.
+static void s_reroll_blind_tags(void)
+{
+    _blind_tags[TAG_SLOT_SMALL] = tag_roll(ante);
+    _blind_tags[TAG_SLOT_BIG] = tag_roll(ante);
+}
+
+// Map current_blind to its tag slot, or -1 if the blind isn't skippable.
+static int s_current_blind_tag_slot(void)
+{
+    if (current_blind == BLIND_TYPE_SMALL)
+        return TAG_SLOT_SMALL;
+    if (current_blind == BLIND_TYPE_BIG)
+        return TAG_SLOT_BIG;
+    return -1;
+}
+
+static int s_tag_pb_for_slot(int slot)
+{
+    return (slot == TAG_SLOT_SMALL) ? TAG_PB_SMALL : TAG_PB_BIG;
+}
+
+static int s_tag_preview_x_for_slot(int slot)
+{
+    return (slot == TAG_SLOT_SMALL) ? TAG_PREVIEW_SMALL_X : TAG_PREVIEW_BIG_X;
+}
+
+static int s_tag_preview_y_for_slot(int slot)
+{
+    enum BlindTokens token = (slot == TAG_SLOT_SMALL) ? SMALL_BLIND : BIG_BLIND;
+    return TAG_PREVIEW_BASE_Y - (blinds_states[token] == BLIND_STATE_CURRENT ? TILE_SIZE : 0);
+}
+
+static int s_current_blind_token(void)
+{
+    if (current_blind == BLIND_TYPE_SMALL)
+    {
+        return SMALL_BLIND;
+    }
+    if (current_blind == BLIND_TYPE_BIG)
+    {
+        return BIG_BLIND;
+    }
+    return BOSS_BLIND;
+}
+
+static int s_focused_blind_tag_slot(void)
+{
+    if (selection_x == SMALL_BLIND)
+    {
+        return TAG_SLOT_SMALL;
+    }
+    if (selection_x == BIG_BLIND)
+    {
+        return TAG_SLOT_BIG;
+    }
+    return -1;
+}
+
+static bool s_blind_select_focused_blind_is_current(void)
+{
+    return selection_x == s_current_blind_token();
+}
+
+static bool s_blind_select_focused_blind_can_skip(void)
+{
+    return s_blind_select_focused_blind_is_current() && current_blind <= BLIND_TYPE_BIG;
+}
+
+static void s_tag_sprite_destroy_all(void)
+{
+    sprite_destroy(&_blind_tag_sprites[TAG_SLOT_SMALL]);
+    sprite_destroy(&_blind_tag_sprites[TAG_SLOT_BIG]);
+}
+
+// Load tile + palette data for the tag in `slot` and create its preview
+// sprite. Hides the slot if there's no rolled tag or the blind has already
+// been resolved.
+static void s_tag_preview_show(int slot)
+{
+    if (slot < 0 || slot >= TAG_SLOT_COUNT)
+        return;
+
+    sprite_destroy(&_blind_tag_sprites[slot]);
+
+    // Only show the preview if its blind is still pending (i.e., hasn't been
+    // skipped or beaten this ante).
+    enum BlindTokens token = (slot == TAG_SLOT_SMALL) ? SMALL_BLIND : BIG_BLIND;
+    if (blinds_states[token] != BLIND_STATE_CURRENT &&
+        blinds_states[token] != BLIND_STATE_UPCOMING)
+    {
+        return;
+    }
+
+    TagType type = _blind_tags[slot];
+    if (type >= TAG_MAX)
+        return;
+    const TagInfo* info = tag_get_info(type);
+    if (info == NULL)
+        return;
+
+    int gfx_index = info->gfx_index;
+    int tid = TAG_BANNER_TID_BASE + slot * TAG_SPRITE_TILES;
+    int pb = s_tag_pb_for_slot(slot);
+
+    static const int TAG_TILE_WORDS = TAG_SPRITE_TILES * 8;
+    memcpy32(
+        &tile_mem[TILE_MEM_OBJ_CHARBLOCK0_IDX][tid],
+        &tagsTiles[gfx_index * TAG_TILE_WORDS],
+        TAG_TILE_WORDS
+    );
+    int bank = gfx_index % TAG_PALETTE_BANKS;
+    memcpy16(&pal_obj_bank[pb], &tagsPal[bank * 16], 16);
+
+    Sprite* sprite = sprite_new(
+        ATTR0_SQUARE | ATTR0_4BPP,
+        ATTR1_SIZE_8x8,
+        tid,
+        pb,
+        TAG_BANNER_SPRITE_INDEX_BASE + slot
+    );
+    if (sprite != NULL)
+    {
+        sprite_position(sprite, s_tag_preview_x_for_slot(slot), s_tag_preview_y_for_slot(slot));
+    }
+    _blind_tag_sprites[slot] = sprite;
+}
+
+// Show both Small and Big tag previews. Skipped/beaten slots auto-hide.
+static void s_tag_previews_show_all(void)
+{
+    s_tag_preview_show(TAG_SLOT_SMALL);
+    s_tag_preview_show(TAG_SLOT_BIG);
+}
+
+// Apply an on-skip tag. Money tags are realized immediately; shop-time tags
+// are pushed onto the pending queue.
+static void s_apply_tag_on_skip(TagType type)
+{
+    const TagInfo* info = tag_get_info(type);
+    if (info == NULL)
+    {
+        return;
+    }
+    switch (type)
+    {
+        case TAG_INVESTMENT:
+            money += tag_investment_money();
+            display_money();
+            break;
+        case TAG_HANDY:
+            money += tag_handy_money(max_hands);
+            display_money();
+            break;
+        case TAG_GARBAGE:
+            money += tag_garbage_money(max_discards);
+            display_money();
+            break;
+        default:
+            // Non-money tags wait until their timing fires.
+            pending_tags_push(&_pending_tags, type);
+            break;
+    }
+}
+
+static void s_blind_select_banner_print_wrapped(const char* text)
+{
+    if (text == NULL)
+    {
+        return;
+    }
+
+    int max_chars = rect_width(&BLIND_SELECT_INFO_TEXT_RECT) / TTE_CHAR_SIZE;
+    int max_lines = rect_height(&BLIND_SELECT_INFO_TEXT_RECT) / TTE_CHAR_SIZE;
+    const char* cursor = text;
+
+    s_blind_select_info_background_draw();
+    tte_erase_rect_wrapper(BLIND_SELECT_INFO_TEXT_RECT);
+
+    for (int line = 0; line < max_lines && *cursor != '\0'; line++)
+    {
+        while (*cursor == ' ')
+        {
+            cursor++;
+        }
+        if (*cursor == '\0')
+        {
+            break;
+        }
+
+        int line_len = 0;
+        int last_space = -1;
+        while (cursor[line_len] != '\0' && line_len < max_chars)
+        {
+            if (cursor[line_len] == ' ')
+            {
+                last_space = line_len;
+            }
+            line_len++;
+        }
+
+        if (cursor[line_len] != '\0' && last_space > 0)
+        {
+            line_len = last_space;
+        }
+
+        char line_buf[40];
+        int copy_len = min(line_len, (int)sizeof(line_buf) - 1);
+        memcpy(line_buf, cursor, copy_len);
+        line_buf[copy_len] = '\0';
+
+        tte_printf(
+            "#{P:%d,%d; cx:0x%X000}%s",
+            BLIND_SELECT_INFO_TEXT_RECT.left,
+            BLIND_SELECT_INFO_TEXT_RECT.top + line * TTE_CHAR_SIZE,
+            TTE_BLACK_PB,
+            line_buf
+        );
+
+        cursor += line_len;
+    }
+    blind_select_info_visible = true;
+}
+
+static void s_blind_select_info_background_draw(void)
+{
+    if (!blind_select_info_visible)
+    {
+        // Clamp to the buffer dimensions so a future rect bump can't silently
+        // overrun blind_select_info_bg_restore (which lives next to
+        // hand_run_state in EWRAM).
+        int height = min(rect_height(&BLIND_SELECT_INFO_BG_RECT), BLIND_SELECT_INFO_BUF_ROWS);
+        int width = min(rect_width(&BLIND_SELECT_INFO_BG_RECT), BLIND_SELECT_INFO_BUF_COLS);
+
+        for (int y = 0; y < height; y++)
+        {
+            memcpy16(
+                &blind_select_info_bg_restore[y][0],
+                &se_mat[MAIN_BG_SBB][BLIND_SELECT_INFO_BG_RECT.top + y]
+                       [BLIND_SELECT_INFO_BG_RECT.left],
+                width
+            );
+        }
+    }
+
+    const u32 white_pixel =
+        (JOKER_INFO_BG_PAL_IDX << 24) | (JOKER_INFO_BG_PAL_IDX << 16) |
+        (JOKER_INFO_BG_PAL_IDX << 8) | JOKER_INFO_BG_PAL_IDX;
+    memset32(&tile8_mem[MAIN_BG_CBB][JOKER_INFO_BG_TILE_ID], white_pixel, TILE_SIZE * TILE_SIZE / 4);
+    pal_bg_mem[JOKER_INFO_BG_PAL_IDX] = CLR_WHITE;
+
+    for (int y = BLIND_SELECT_INFO_BG_RECT.top; y <= BLIND_SELECT_INFO_BG_RECT.bottom; y++)
+    {
+        memset16(
+            &se_mat[MAIN_BG_SBB][y][BLIND_SELECT_INFO_BG_RECT.left],
+            JOKER_INFO_BG_TILE_ID,
+            rect_width(&BLIND_SELECT_INFO_BG_RECT)
+        );
+    }
+}
+
+static void s_blind_select_info_clear(void)
+{
+    if (!blind_select_info_visible)
+    {
+        return;
+    }
+
+    tte_erase_rect_wrapper(BLIND_SELECT_INFO_TEXT_RECT);
+    int height = min(rect_height(&BLIND_SELECT_INFO_BG_RECT), BLIND_SELECT_INFO_BUF_ROWS);
+    int width = min(rect_width(&BLIND_SELECT_INFO_BG_RECT), BLIND_SELECT_INFO_BUF_COLS);
+
+    for (int y = 0; y < height; y++)
+    {
+        memcpy16(
+            &se_mat[MAIN_BG_SBB][BLIND_SELECT_INFO_BG_RECT.top + y]
+                   [BLIND_SELECT_INFO_BG_RECT.left],
+            &blind_select_info_bg_restore[y][0],
+            width
+        );
+    }
+
+    blind_select_info_visible = false;
+}
+
+// Print a label naming the tag rolled for the focused skippable blind.
+static inline void s_blind_tag_banner_refresh(void)
+{
+    int slot = s_focused_blind_tag_slot();
+    if (slot < 0)
+        return;
+    TagType type = _blind_tags[slot];
+    if (type >= TAG_MAX)
+        return;
+    const TagInfo* info = tag_get_info(type);
+    if (info == NULL)
+        return;
+
+    char banner_text[64];
+    snprintf(banner_text, sizeof(banner_text), "Tag: %s (%s)", info->name, info->short_text);
+    s_blind_select_banner_print_wrapped(banner_text);
+    _blind_tag_banner_visible = true;
+    _blind_tag_banner_slot = slot;
+    _blind_tag_banner_type = type;
+}
+
+static inline void s_blind_tag_banner_erase(void)
+{
+    if (_blind_tag_banner_visible)
+    {
+        s_blind_select_info_clear();
+    }
+    _blind_tag_banner_visible = false;
+    _blind_tag_banner_slot = -1;
+    _blind_tag_banner_type = TAG_MAX;
+}
+
+static void s_blind_tag_banner_update_for_selection(void)
+{
+    int slot = s_focused_blind_tag_slot();
+    bool show_banner =
+        slot >= 0 &&
+        (selection_y == 1 || !s_blind_select_focused_blind_is_current()) &&
+        _blind_tags[slot] < TAG_MAX;
+
+    if (!show_banner)
+    {
+        s_blind_tag_banner_erase();
+        return;
+    }
+
+    if (_blind_tag_banner_visible &&
+        _blind_tag_banner_slot == slot &&
+        _blind_tag_banner_type == _blind_tags[slot])
+    {
+        return;
+    }
+
+    s_blind_tag_banner_refresh();
+}
+
+static inline void s_boss_blind_info_erase(void)
+{
+    if (_boss_blind_info_visible)
+    {
+        s_blind_select_info_clear();
+    }
+    _boss_blind_info_visible = false;
+    _boss_blind_info_type = BLIND_TYPE_MAX;
+}
+
+static void s_boss_blind_info_update_for_selection(void)
+{
+    if (selection_x != BOSS_BLIND)
+    {
+        s_boss_blind_info_erase();
+        return;
+    }
+
+    if (_boss_blind_info_visible && _boss_blind_info_type == next_boss_blind)
+    {
+        return;
+    }
+
+    const char* blind_name = blind_get_display_name(next_boss_blind);
+    const char* effect_description = blind_get_effect_description(next_boss_blind);
+    if (blind_name == NULL || effect_description == NULL)
+    {
+        s_boss_blind_info_erase();
+        return;
+    }
+
+    char banner_text[80];
+    snprintf(banner_text, sizeof(banner_text), "%s: %s", blind_name, effect_description);
+    s_blind_select_banner_print_wrapped(banner_text);
+    _boss_blind_info_visible = true;
+    _boss_blind_info_type = next_boss_blind;
+}
+
+static void s_blind_select_info_update_for_selection(void)
+{
+    if (selection_x == BOSS_BLIND)
+    {
+        s_blind_tag_banner_erase();
+        s_boss_blind_info_update_for_selection();
+        return;
+    }
+
+    s_boss_blind_info_erase();
+    s_blind_tag_banner_update_for_selection();
+}
+
+static inline void s_blind_focus_cursor_erase(void)
+{
+    tte_erase_rect_wrapper(BLIND_FOCUS_CURSOR_RECT);
+}
+
+static void s_blind_focus_cursor_refresh(void)
+{
+    s_blind_focus_cursor_erase();
+
+    int cursor_x = 88 + selection_x * rect_width(&SINGLE_BLIND_SELECT_RECT) * TILE_SIZE;
+    int cursor_y = blinds_states[selection_x] == BLIND_STATE_CURRENT ? 40 : 48;
+    tte_printf(
+        "#{P:%d,%d; cx:0x%X000}v",
+        cursor_x,
+        cursor_y,
+        TTE_YELLOW_PB
+    );
 }
 
 static void game_apply_current_blind_round_limits(void)
@@ -2537,6 +3067,11 @@ static void game_round_on_init(GameVariables* vars)
     ); // Blind reward
 
     deck_shuffle(); // Shuffle the deck at the start of the round
+    if (debug_deal_enhanced_opening_hand)
+    {
+        game_debug_enhance_opening_hand();
+        debug_deal_enhanced_opening_hand = false;
+    }
 
     /* Note that since cards_in_hand_update_loop() handles card highlight there's no need
      * to call a selection changed callback to highlight the initial card, this wouldn't work
@@ -2572,9 +3107,17 @@ static void game_main_menu_draw_test_options(void)
     );
     tte_printf(
         "#{P:%d,%d; cx:0x%X000}Shop",
-        MAIN_MENU_TEST_OPTIONS_RECT.left + 64,
+        MAIN_MENU_TEST_OPTIONS_RECT.left +
+            MAIN_MENU_TEST_OPTION_SPACING_PX * MAIN_MENU_TEST_SHOP_BTN_IDX,
         MAIN_MENU_TEST_OPTIONS_RECT.top,
         selection_x == MAIN_MENU_TEST_SHOP_BTN_IDX ? TTE_YELLOW_PB : TTE_WHITE_PB
+    );
+    tte_printf(
+        "#{P:%d,%d; cx:0x%X000}Enh",
+        MAIN_MENU_TEST_OPTIONS_RECT.left +
+            MAIN_MENU_TEST_OPTION_SPACING_PX * MAIN_MENU_TEST_ENHANCED_HAND_IDX,
+        MAIN_MENU_TEST_OPTIONS_RECT.top,
+        selection_x == MAIN_MENU_TEST_ENHANCED_HAND_IDX ? TTE_YELLOW_PB : TTE_WHITE_PB
     );
 }
 
@@ -2799,6 +3342,11 @@ static bool game_playing_hand_row_on_selection_changed(
         }
     }
 
+    if (new_selection->y == GAME_PLAYING_HAND_SEL_Y && key_is_down(JOKER_INFO_KEY))
+    {
+        show_card_info(hand[next_card_idx]);
+    }
+
     return true;
 }
 
@@ -2810,6 +3358,14 @@ static void game_playing_hand_row_on_key_transit(
     if (key_hit(SELECT_CARD))
     {
         selection_hit_timer = timer;
+    }
+    else if (key_hit(JOKER_INFO_KEY))
+    {
+        show_card_info(hand[hand_sel_idx_to_card_idx(selection->x)]);
+    }
+    else if (key_released(JOKER_INFO_KEY))
+    {
+        clear_joker_info();
     }
     else if (key_released(SELECT_CARD))
     {
@@ -2827,10 +3383,7 @@ static void game_playing_hand_row_on_key_transit(
         hand_deselect_all_cards();
         set_hand();
     }
-    else if (key_hit(PLAY_HAND_KEY))
-    {
-        game_playing_execute_play_hand();
-    }
+    // PLAY_HAND_KEY shares KEY_L with card info on this row. Use the bottom Play button to play.
     else if (key_hit(DISCARD_HAND_KEY))
     {
         game_playing_execute_discard();
@@ -4735,6 +5288,127 @@ static void show_joker_info(JokerObject* joker_object)
     joker_info_visible = true;
 }
 
+static const char* card_rank_display_name(u8 rank)
+{
+    static const char* rank_names[] = {
+        "2",
+        "3",
+        "4",
+        "5",
+        "6",
+        "7",
+        "8",
+        "9",
+        "10",
+        "Jack",
+        "Queen",
+        "King",
+        "Ace",
+    };
+
+    return rank < NUM_ELEM_IN_ARR(rank_names) ? rank_names[rank] : "?";
+}
+
+static const char* card_suit_display_name(u8 suit)
+{
+    static const char* suit_names[] = {
+        "Diamonds",
+        "Clubs",
+        "Hearts",
+        "Spades",
+    };
+
+    return suit < NUM_ELEM_IN_ARR(suit_names) ? suit_names[suit] : "?";
+}
+
+static const char* card_enhancement_display_name(CardEnhancement enhancement)
+{
+    switch (enhancement)
+    {
+        case CARD_ENHANCEMENT_BONUS:
+            return "Bonus Card";
+        case CARD_ENHANCEMENT_MULT:
+            return "Mult Card";
+        case CARD_ENHANCEMENT_WILD:
+            return "Wild Card";
+        case CARD_ENHANCEMENT_GLASS:
+            return "Glass Card";
+        case CARD_ENHANCEMENT_STEEL:
+            return "Steel Card";
+        case CARD_ENHANCEMENT_STONE:
+            return "Stone Card";
+        case CARD_ENHANCEMENT_GOLD:
+            return "Gold Card";
+        case CARD_ENHANCEMENT_LUCKY:
+            return "Lucky Card";
+        case CARD_ENHANCEMENT_NONE:
+        default:
+            return "Base Card";
+    }
+}
+
+static const char* card_enhancement_effect_line(CardEnhancement enhancement)
+{
+    switch (enhancement)
+    {
+        case CARD_ENHANCEMENT_BONUS:
+            return "+30 chips when scored";
+        case CARD_ENHANCEMENT_MULT:
+            return "+4 Mult when scored";
+        case CARD_ENHANCEMENT_WILD:
+            return "Counts as any suit";
+        case CARD_ENHANCEMENT_GLASS:
+            return "Glass scoring pending";
+        case CARD_ENHANCEMENT_STEEL:
+            return "X1.5 Mult while held";
+        case CARD_ENHANCEMENT_GOLD:
+            return "$3 at round end if held";
+        case CARD_ENHANCEMENT_STONE:
+            return "Stone behavior pending";
+        case CARD_ENHANCEMENT_LUCKY:
+            return "Lucky behavior pending";
+        case CARD_ENHANCEMENT_NONE:
+        default:
+            return "No enhancement";
+    }
+}
+
+static void show_card_info(CardObject* card_object)
+{
+    if (card_object == NULL || card_object->card == NULL)
+    {
+        clear_joker_info();
+        return;
+    }
+
+    Card* card = card_object->card;
+    CardEnhancement enhancement = card->enhancement;
+
+    draw_joker_info_background();
+    tte_erase_rect_wrapper(JOKER_INFO_TEXT_RECT);
+    if (enhancement == CARD_ENHANCEMENT_NONE)
+    {
+        tte_printf(
+            "#{P:0,128; cx:0x%X000}%s of %s",
+            TTE_BLACK_PB,
+            card_rank_display_name(card->rank),
+            card_suit_display_name(card->suit)
+        );
+    }
+    else
+    {
+        tte_printf(
+            "#{P:0,128; cx:0x%X000}%s of %s\n%s\n%s",
+            TTE_BLACK_PB,
+            card_rank_display_name(card->rank),
+            card_suit_display_name(card->suit),
+            card_enhancement_display_name(enhancement),
+            card_enhancement_effect_line(enhancement)
+        );
+    }
+    joker_info_visible = true;
+}
+
 static void show_pack_info(PackType pack_type, PackSize pack_size, int price)
 {
     const PackInfo* info = pack_get_info(pack_type, pack_size);
@@ -4830,6 +5504,57 @@ static inline int game_shop_get_rand_available_joker_id(void)
         (match_count > 0) ? matching_joker_ids[random() % match_count] : fallback_random_joker_id;
 
     return selected_joker_id;
+}
+
+// Coupon Tag: zero the price of the first joker shop item and the first pack
+// shop item in the current shop. Called once after shop items are generated.
+// Reroll does NOT re-apply Coupon (per first-pass design); rerolling away the
+// discounted joker spends its discount.
+static void s_apply_coupon_to_shop_items(void)
+{
+    bool joker_discounted = false;
+    bool pack_discounted = false;
+
+    ListItr itr = list_itr_create(&_shop_items_list);
+    ShopItem* shop_item;
+    while ((shop_item = list_itr_next(&itr)))
+    {
+        if (shop_item == NULL)
+        {
+            continue;
+        }
+        if (!joker_discounted && shop_item->type == SHOP_ITEM_JOKER && shop_item->joker_object != NULL)
+        {
+            shop_item->price = 0;
+            erase_price_under_sprite_object(shop_item->joker_object->sprite_object);
+            print_price_under_sprite_object(shop_item->joker_object->sprite_object, 0);
+            joker_discounted = true;
+        }
+        else if (!pack_discounted && shop_item->type == SHOP_ITEM_PACK)
+        {
+            SpriteObject* pack_sprite = shop_item_get_sprite_object(shop_item);
+            shop_item->price = 0;
+            if (pack_sprite != NULL)
+            {
+                erase_price_under_sprite_object(pack_sprite);
+                print_pack_price_under_sprite_object(pack_sprite, 0);
+            }
+            pack_discounted = true;
+        }
+        if (joker_discounted && pack_discounted)
+        {
+            break;
+        }
+    }
+}
+
+static void s_pending_tags_apply_shop_start(TagType type, void* ctx)
+{
+    (void)ctx;
+    if (type == TAG_COUPON)
+    {
+        s_apply_coupon_to_shop_items();
+    }
 }
 
 static void game_shop_create_items(void)
@@ -4932,6 +5657,16 @@ static void game_shop_create_items(void)
 
         list_push_back(&_shop_items_list, pack_item);
     }
+
+    // Drain shop-start tags (e.g. Coupon) onto the freshly generated items.
+    // Reroll re-enters this function, but by then the queue is already empty,
+    // so the discount only sticks to the items it landed on.
+    pending_tags_drain_for_timing(
+        &_pending_tags,
+        TAG_APPLY_NEXT_SHOP_START,
+        s_pending_tags_apply_shop_start,
+        NULL
+    );
 }
 
 // Intro sequence (menu and shop icon coming into frame)
@@ -7075,7 +7810,7 @@ static void game_shop_open_pack(int shop_pack_idx)
 static void game_blind_select_on_init(GameVariables* vars)
 {
     change_background(BG_BLIND_SELECT);
-    selection_x = 0;
+    selection_x = s_current_blind_token();
     selection_y = 0;
 
     play_sfx(SFX_POP, MM_BASE_PITCH_RATE, SFX_DEFAULT_VOLUME);
@@ -7222,6 +7957,7 @@ static void game_blind_select_start_anim_seq()
     if (timer == TM_END_ANIM_SEQ)
     {
         game_blind_select_print_blinds_reqs_and_rewards();
+        s_tag_previews_show_all();
         state_info[game_state].substate = BLIND_SELECT;
         timer = TM_ZERO; // Reset the timer
     }
@@ -7235,20 +7971,38 @@ static void game_blind_select_handle_input()
     }
 
     // Blind select input logic
-    if (key_hit(KEY_UP))
+    if (key_hit(KEY_LEFT) && selection_x > SMALL_BLIND)
+    {
+        selection_x--;
+        if (!s_blind_select_focused_blind_can_skip())
+        {
+            selection_y = 0;
+        }
+    }
+    else if (key_hit(KEY_RIGHT) && selection_x < BOSS_BLIND)
+    {
+        selection_x++;
+        if (!s_blind_select_focused_blind_can_skip())
+        {
+            selection_y = 0;
+        }
+    }
+    else if (key_hit(KEY_UP))
     {
         selection_y = 0;
     }
-    else if (key_hit(KEY_DOWN) && current_blind <= BLIND_TYPE_BIG)
+    else if (key_hit(KEY_DOWN) && s_blind_select_focused_blind_can_skip())
     {
         selection_y = 1;
     }
     else if (key_hit(SELECT_CARD))
     {
-        game_blind_select_erase_blind_reqs_and_rewards();
-
-        if (selection_y == 0) // Blind selected
+        if (selection_y == 0 && s_blind_select_focused_blind_is_current()) // Blind selected
         {
+            game_blind_select_erase_blind_reqs_and_rewards();
+            s_blind_focus_cursor_erase();
+            s_blind_tag_banner_erase();
+            s_boss_blind_info_erase();
             play_sfx(SFX_BUTTON, MM_BASE_PITCH_RATE, BUTTON_SFX_VOLUME);
             state_info[game_state].substate = BLIND_SELECTED_ANIM_SEQ;
             timer = TM_ZERO;
@@ -7257,11 +8011,26 @@ static void game_blind_select_handle_input()
             game_apply_current_blind_round_limits();
             score_all_jokers_for_event(JOKER_EVENT_ON_BLIND_SELECTED);
         }
-        else if (current_blind <= BLIND_TYPE_BIG)
+        else if (selection_y == 1 && s_blind_select_focused_blind_can_skip())
         {
+            game_blind_select_erase_blind_reqs_and_rewards();
+            s_blind_focus_cursor_erase();
+            s_blind_tag_banner_erase();
+            s_boss_blind_info_erase();
             play_sfx(SFX_BUTTON, MM_BASE_PITCH_RATE, BUTTON_SFX_VOLUME);
+
+            // Apply the pre-rolled tag for the skipped blind. Money tags are
+            // realized immediately; shop-time tags (Coupon) queue onto
+            // _pending_tags and fire when the next shop creates items.
+            int slot = s_current_blind_tag_slot();
+            if (slot >= 0 && _blind_tags[slot] < TAG_MAX)
+            {
+                s_apply_tag_on_skip(_blind_tags[slot]);
+            }
+
             increment_blind(BLIND_STATE_SKIPPED);
 
+            selection_x = s_current_blind_token();
             selection_y = 0; // Reset selection to first option
 
             background = UNDEFINED; // Force refresh of the background
@@ -7283,6 +8052,7 @@ static void game_blind_select_handle_input()
             }
 
             game_blind_select_print_blinds_reqs_and_rewards();
+            s_tag_previews_show_all();
 
             timer = TM_ZERO;
         }
@@ -7290,7 +8060,18 @@ static void game_blind_select_handle_input()
 
     if (selection_y == 0)
     {
-        memset16(&pal_bg_mem[BLIND_SELECT_BTN_SELECTED_BORDER_PID], 0xFFFF, 1);
+        if (s_blind_select_focused_blind_is_current())
+        {
+            memset16(&pal_bg_mem[BLIND_SELECT_BTN_SELECTED_BORDER_PID], 0xFFFF, 1);
+        }
+        else
+        {
+            memcpy16(
+                &pal_bg_mem[BLIND_SELECT_BTN_SELECTED_BORDER_PID],
+                &pal_bg_mem[BLIND_SELECT_BTN_PID],
+                1
+            );
+        }
         memcpy16(
             &pal_bg_mem[BLIND_SKIP_BTN_SELECTED_BORDER_PID],
             &pal_bg_mem[BLIND_SKIP_BTN_PID],
@@ -7304,8 +8085,21 @@ static void game_blind_select_handle_input()
             &pal_bg_mem[BLIND_SELECT_BTN_PID],
             1
         );
-        memset16(&pal_bg_mem[BLIND_SKIP_BTN_SELECTED_BORDER_PID], 0xFFFF, 1);
+        if (s_blind_select_focused_blind_can_skip())
+        {
+            memset16(&pal_bg_mem[BLIND_SKIP_BTN_SELECTED_BORDER_PID], 0xFFFF, 1);
+        }
+        else
+        {
+            memcpy16(
+                &pal_bg_mem[BLIND_SKIP_BTN_SELECTED_BORDER_PID],
+                &pal_bg_mem[BLIND_SKIP_BTN_PID],
+                1
+            );
+        }
     }
+    s_blind_select_info_update_for_selection();
+    s_blind_focus_cursor_refresh();
 }
 
 static void game_blind_select_selected_anim_seq()
@@ -7375,12 +8169,18 @@ static void game_blind_select_on_exit(GameVariables* vars)
 {
     selection_y = 0;
     background = UNDEFINED;
+    s_blind_focus_cursor_erase();
+    s_blind_tag_banner_erase();
+    s_boss_blind_info_erase();
+    s_blind_select_info_clear();
+    s_tag_sprite_destroy_all();
 }
 
-static inline void game_start(enum GameState first_state)
+static inline void game_start(enum GameState first_state, bool deal_enhanced_opening_hand)
 {
     set_seed(rng_seed);
     // set_seed(9); // 9 is a full house
+    debug_deal_enhanced_opening_hand = deal_enhanced_opening_hand;
 
     affine_background_change_background(AFFINE_BG_GAME);
     tte_erase_rect_wrapper(MAIN_MENU_TEST_OPTIONS_RECT);
@@ -7406,11 +8206,6 @@ static inline void game_start(enum GameState first_state)
             Card* card = card_new(suit, rank);
             deck_push(card);
         }
-    }
-
-    if (first_state == GAME_STATE_SHOP)
-    {
-        seed_test_shop_debug_cards();
     }
 
     change_background(BG_BLIND_SELECT);
@@ -7490,7 +8285,21 @@ static void game_main_menu_on_update(GameVariables* vars)
         if (key_hit(SELECT_CARD))
         {
             play_sfx(SFX_BUTTON, MM_BASE_PITCH_RATE, BUTTON_SFX_VOLUME);
-            game_start(GAME_STATE_BLIND_SELECT);
+            game_start(GAME_STATE_BLIND_SELECT, false);
+        }
+    }
+    else if (selection_x == MAIN_MENU_TEST_ENHANCED_HAND_IDX)
+    {
+        memcpy16(
+            &pal_bg_mem[MAIN_MENU_PLAY_BUTTON_OUTLINE_PID],
+            &pal_bg_mem[MAIN_MENU_PLAY_BUTTON_MAIN_COLOR_PID],
+            1
+        );
+
+        if (key_hit(SELECT_CARD))
+        {
+            play_sfx(SFX_BUTTON, MM_BASE_PITCH_RATE, BUTTON_SFX_VOLUME);
+            game_start(GAME_STATE_BLIND_SELECT, true);
         }
     }
     else if (selection_x == MAIN_MENU_TEST_SHOP_BTN_IDX)
@@ -7504,7 +8313,7 @@ static void game_main_menu_on_update(GameVariables* vars)
         if (key_hit(SELECT_CARD))
         {
             play_sfx(SFX_BUTTON, MM_BASE_PITCH_RATE, BUTTON_SFX_VOLUME);
-            game_start(GAME_STATE_SHOP);
+            game_start(GAME_STATE_SHOP, false);
         }
     }
     else
