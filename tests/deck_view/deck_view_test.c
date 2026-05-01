@@ -13,9 +13,9 @@ static Card card(u8 suit, u8 rank)
     };
 }
 
-static void test_collect_counts_and_zone_order(void)
+static void test_collect_counts_and_sorts_by_suit_rank_desc(void)
 {
-    Card draw[] = {card(SPADES, ACE), card(HEARTS, KING)};
+    Card draw[] = {card(HEARTS, KING), card(SPADES, ACE)};
     Card hand_card = card(CLUBS, QUEEN);
     Card played_card = card(DIAMONDS, JACK);
     Card discard_card = card(SPADES, TEN);
@@ -49,16 +49,16 @@ static void test_collect_counts_and_zone_order(void)
     assert(counts.played == 1);
     assert(counts.discard == 1);
     assert(counts.total == 5);
-    assert(entries[0].card == &draw[0]);
+    assert(entries[0].card == &draw[1]);
     assert(entries[0].zone == DECK_VIEW_ZONE_DRAW);
-    assert(entries[1].card == &draw[1]);
-    assert(entries[1].zone == DECK_VIEW_ZONE_DRAW);
-    assert(entries[2].card == &hand_card);
-    assert(entries[2].zone == DECK_VIEW_ZONE_HAND);
-    assert(entries[3].card == &played_card);
-    assert(entries[3].zone == DECK_VIEW_ZONE_PLAYED);
-    assert(entries[4].card == &discard_card);
-    assert(entries[4].zone == DECK_VIEW_ZONE_DISCARD);
+    assert(entries[1].card == &discard_card);
+    assert(entries[1].zone == DECK_VIEW_ZONE_DISCARD);
+    assert(entries[2].card == &draw[0]);
+    assert(entries[2].zone == DECK_VIEW_ZONE_DRAW);
+    assert(entries[3].card == &hand_card);
+    assert(entries[3].zone == DECK_VIEW_ZONE_HAND);
+    assert(entries[4].card == &played_card);
+    assert(entries[4].zone == DECK_VIEW_ZONE_PLAYED);
 }
 
 static void test_collect_skips_nulls(void)
@@ -93,8 +93,8 @@ static void test_collect_skips_nulls(void)
     assert(counts.played == 0);
     assert(counts.discard == 0);
     assert(counts.total == 2);
-    assert(entries[0].card == &draw);
-    assert(entries[1].card == &hand_card);
+    assert(entries[0].card == &hand_card);
+    assert(entries[1].card == &draw);
 }
 
 static void test_capacity_limits_written_entries_not_counts(void)
@@ -121,13 +121,13 @@ static void test_capacity_limits_written_entries_not_counts(void)
     assert(collected == 3);
     assert(counts.draw == 3);
     assert(counts.total == 3);
-    assert(entries[0].card == &cards[0]);
-    assert(entries[1].card == &cards[1]);
+    assert(entries[0].card == &cards[1]);
+    assert(entries[1].card == &cards[0]);
 }
 
 int main(void)
 {
-    test_collect_counts_and_zone_order();
+    test_collect_counts_and_sorts_by_suit_rank_desc();
     test_collect_skips_nulls();
     test_capacity_limits_written_entries_not_counts();
     return 0;
