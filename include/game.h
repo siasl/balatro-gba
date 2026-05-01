@@ -22,6 +22,7 @@
 #define DESELECT_CARDS KEY_B
 #define JOKER_INFO_KEY KEY_L
 #define SORT_HAND      KEY_R
+#define PEEK_DECK      KEY_START
 #define PAUSE_GAME     KEY_START // Not implemented
 // Same value as DISCARD_HAND_KEY - activated on the joker row.
 #define SELL_KEY       KEY_R

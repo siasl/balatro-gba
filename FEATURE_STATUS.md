@@ -28,7 +28,7 @@ The project is best described as a playable minimal Balatro-style run loop rathe
 | Audio | Implemented | Main theme and several sound effects for card actions, buttons, scoring, chips, mult, xmult, and pop transitions. Some specific money/reward sounds are TODO. |
 | Graphics/UI | Implemented for current loop | Backgrounds, card sprites, joker sprites, blind tokens, text UI, animated panels, shop lights, score flames, and affine background are present. |
 | Save/progression | Not implemented | No persistent save, unlocks, collection, stats, profiles, settings, or seed input UI. |
-| Pause/deck peek | Not implemented | There is no real pause or deck-peek UI. `PAUSE_GAME` is currently repurposed as a debug Planet-upgrade shortcut during hand selection. |
+| Pause/deck peek | Partially implemented | First-pass Deck View opens during active-round hand selection with `START`, showing current draw/hand/played/discard cards as compact text plus counts. Full pause/settings UI is not implemented. The debug Planet-upgrade shortcut is now `SELECT+START` during hand selection. |
 | Tests | Partially implemented | Unit tests exist for utility modules plus pure blind, hand-level, and card-modifier helper logic. Most gameplay state/UI flow is still not covered by tests. |
 
 ## Implemented Gameplay Flow
@@ -56,7 +56,8 @@ The project is best described as a playable minimal Balatro-style run loop rathe
   - Inspecting the focused hand card's enhancement and modifier text with L.
   - Moving/reordering held cards.
   - Moving/reordering held jokers.
-  - Debug `START` shortcut during hand selection to apply the current hand's matching Planet upgrade.
+  - Deck View with `START` during hand selection; closes with `B` or `START` and returns to the live round without consuming an action.
+  - Debug `SELECT+START` shortcut during hand selection to apply the current hand's matching Planet upgrade.
 - Round end supports:
   - Blind completion check.
   - Loss when out of hands and below required score.
@@ -459,7 +460,7 @@ Menu/meta gaps:
 
 - The project README describes the ROM as a minimal tech demo, and the source reflects that scope.
 - Boss blind score multipliers/rewards are implemented, but boss blind effects are not.
-- `PEEK_DECK` and `PAUSE_GAME` are declared as controls but explicitly marked not implemented.
+- `PEEK_DECK` is implemented only as a first-pass active-round Deck View; `PAUSE_GAME` is still declared but not implemented as a real pause menu.
 - `GameVariables` is currently an empty WIP refactor target, so many game systems still depend on file-static globals.
 - Joker editions are represented by constants and a price lookup, but `joker_new()` always creates base-edition jokers.
 - `MAX_SHOP_JOKERS` is fixed at 2 and the pack area is fixed at two pack slots; both are explicitly marked as needing future dynamic item support.

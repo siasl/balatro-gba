@@ -14,8 +14,13 @@ Relevant files:
 
 Declared but not implemented:
 
-- `PEEK_DECK`
 - `PAUSE_GAME`
+
+Partially implemented:
+
+- `PEEK_DECK` opens a first-pass Deck View with `START` during active-round `HAND_SELECT`.
+  It shows compact text entries and counts for draw deck, hand, played, discard, and total,
+  then returns to the live round without consuming an action.
 
 There is no save system, settings menu, seed UI, collection UI, profile state, or run summary.
 
@@ -70,7 +75,8 @@ First implementation can include Resume only plus Deck View.
 
 ## Deck Peek
 
-Open with `PEEK_DECK` or from pause.
+Open with `PEEK_DECK` or from pause. The current first-pass binding is `START`
+during active-round hand selection.
 
 Minimum:
 
@@ -167,4 +173,3 @@ Manual tests:
 6. Add save data struct/checksum/defaults.
 7. Wire hardware persistence.
 8. Add collection/unlock/stat screens.
-

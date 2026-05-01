@@ -22,6 +22,7 @@ run_test bitset
 run_test blind
 run_test hand_levels
 run_test card
+run_test deck_view
 run_test pool
 run_test list
 run_test util
