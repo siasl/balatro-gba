@@ -260,6 +260,9 @@ static void game_playing_on_update(GameVariables* vars);
 static void game_deck_view_on_init(GameVariables* vars);
 static void game_deck_view_on_update(GameVariables* vars);
 static void game_deck_view_on_exit(GameVariables* vars);
+static void game_pause_menu_on_init(GameVariables* vars);
+static void game_pause_menu_on_update(GameVariables* vars);
+static void game_pause_menu_on_exit(GameVariables* vars);
 static void game_round_end_on_update(GameVariables* vars);
 static void game_round_end_on_exit(GameVariables* vars);
 static void game_shop_on_update(GameVariables* vars);
@@ -276,6 +279,7 @@ static void game_lose_on_update(GameVariables* vars);
 static void game_over_on_exit(GameVariables* vars);
 static void game_win_on_init(GameVariables* vars);
 static void game_win_on_update(GameVariables* vars);
+static inline void game_start(enum GameState first_state, bool deal_enhanced_opening_hand);
 static void game_shop_intro(void);
 static void game_shop_process_user_input(void);
 static void game_shop_outro(void);
@@ -335,6 +339,13 @@ static void game_deck_view_open(void);
 static void game_deck_view_close(void);
 static void game_deck_view_render(void);
 static void game_deck_view_restore_playing_screen(void);
+
+static bool game_pause_menu_can_open(void);
+static void game_pause_menu_open(void);
+static void game_pause_menu_close(void);
+static void game_pause_menu_render(void);
+static void game_pause_menu_process_input(void);
+static void game_pause_menu_restart_run(void);
 
 static int game_playing_button_row_get_size(void);
 static bool game_playing_button_row_on_selection_changed(
@@ -688,6 +699,17 @@ static int deck_view_scroll_row = 0;
 static EWRAM_DATA DeckViewEntry deck_view_entries[MAX_DECK_SIZE] = {0};
 static DeckViewCounts deck_view_counts = {0};
 static int deck_view_entry_count = 0;
+
+static int pause_menu_selection = 0;
+static bool pause_menu_suppress_a_release = false;
+#define PAUSE_MENU_NUM_OPTIONS 3
+
+static enum GameState pause_menu_previous_state = GAME_STATE_UNDEFINED;
+static int pause_menu_previous_substate = 0;
+static int pause_menu_previous_timer = 0;
+static enum BackgroundId pause_menu_previous_background = BG_NONE;
+static u16 pause_menu_previous_dispcnt = 0;
+static EWRAM_DATA u16 pause_menu_text_save[SE_ROW_LEN * SE_COL_LEN] = {0};
 
 static enum HandType hand_type = NONE;
 static ContainedHandTypes _contained_hands = {0};
@@ -1338,9 +1360,11 @@ static inline void jokers_update_loop(void)
 
 void game_update()
 {
-    timer++;
-
-    jokers_update_loop();
+    if (game_state != GAME_STATE_PAUSE)
+    {
+        timer++;
+        jokers_update_loop();
+    }
 
     state_info[game_state].on_update(&game_vars);
 }
@@ -3097,6 +3121,212 @@ static void game_deck_view_on_exit(GameVariables* vars)
     game_deck_view_restore_playing_screen();
 }
 
+static void game_run_reset_cleanup(void)
+{
+    // Destroy any live hand cards (normally empty at round end, but needed for mid-round restart)
+    for (int i = 0; i <= hand_top; i++)
+    {
+        if (hand[i] != NULL)
+        {
+            card_object_destroy(&hand[i]);
+        }
+    }
+    hand_top = -1;
+    hand_selections = 0;
+
+    // Destroy any live played cards (normally empty at round end)
+    for (int i = 0; i <= played_top; i++)
+    {
+        if (played[i] != NULL)
+        {
+            card_object_destroy(&played[i]);
+        }
+    }
+    played_top = -1;
+
+    // Destroy owned jokers and clear lists
+    while (list_get_len(&_owned_jokers_list) > 0)
+    {
+        JokerObject* joker_object = list_get_at_idx(&_owned_jokers_list, 0);
+        remove_owned_joker(0);
+        joker_object_destroy(&joker_object);
+    }
+
+    tte_erase_screen();
+
+    // For some reason that I haven't figured out yet,
+    // if I don't destroy the blind tokens they won't
+    // show up on the next run.
+    sprite_destroy(&playing_blind_token);
+    sprite_destroy(&round_end_blind_token);
+    sprite_destroy(&blind_select_tokens[SMALL_BLIND]);
+    sprite_destroy(&blind_select_tokens[BIG_BLIND]);
+    sprite_destroy(&blind_select_tokens[BOSS_BLIND]);
+
+    list_clear(&_owned_jokers_list);
+    list_clear(&_discarded_jokers_list);
+    list_clear(&_expired_jokers_list);
+    shop_items_clear(false);
+
+    game_init();
+}
+
+static bool game_pause_menu_can_open(void)
+{
+    if (game_state == GAME_STATE_PLAYING && hand_state == HAND_SELECT)
+        return true;
+    if (game_state == GAME_STATE_BLIND_SELECT &&
+        state_info[game_state].substate == BLIND_SELECT)
+        return true;
+    if (game_state == GAME_STATE_SHOP && state_info[game_state].substate == GAME_SHOP_ACTIVE)
+        return true;
+    return false;
+}
+
+static void game_pause_menu_open(void)
+{
+    if (!game_pause_menu_can_open())
+        return;
+
+    pause_menu_previous_state = game_state;
+    pause_menu_previous_substate = state_info[game_state].substate;
+    pause_menu_previous_timer = timer;
+    pause_menu_previous_background = background;
+    pause_menu_previous_dispcnt = REG_DISPCNT;
+    pause_menu_selection = 0;
+    pause_menu_suppress_a_release = false;
+
+    memcpy16(pause_menu_text_save, &se_mem[TTE_SBB], SE_ROW_LEN * SE_COL_LEN);
+
+    clear_joker_info();
+    timer = TM_ZERO;
+    state_info[GAME_STATE_PAUSE].substate = 0;
+    game_state = GAME_STATE_PAUSE;
+    state_info[GAME_STATE_PAUSE].on_init(&game_vars);
+}
+
+static void game_pause_menu_close(void)
+{
+    if (game_state != GAME_STATE_PAUSE)
+        return;
+
+    state_info[GAME_STATE_PAUSE].on_exit(&game_vars);
+
+    game_state = pause_menu_previous_state;
+    if (game_state >= 0 && game_state < GAME_STATE_MAX)
+    {
+        state_info[game_state].substate = pause_menu_previous_substate;
+    }
+    timer = pause_menu_previous_timer;
+
+    pause_menu_previous_state = GAME_STATE_UNDEFINED;
+    pause_menu_previous_substate = 0;
+    pause_menu_previous_timer = 0;
+}
+
+static void game_pause_menu_render(void)
+{
+    static const char* options[PAUSE_MENU_NUM_OPTIONS] = {"Resume", "Deck View", "Restart Run"};
+    const int y_start = 56;
+    const int x = 88;
+
+    tte_erase_screen();
+    tte_printf("#{P:%d,%d; cx:0x%X000}Paused", x + 16, y_start - 24, TTE_BLACK_PB);
+
+    for (int i = 0; i < PAUSE_MENU_NUM_OPTIONS; i++)
+    {
+        const char* prefix = (i == pause_menu_selection) ? "> " : "  ";
+        tte_printf(
+            "#{P:%d,%d; cx:0x%X000}%s%s",
+            x,
+            y_start + i * 16,
+            TTE_BLACK_PB,
+            prefix,
+            options[i]
+        );
+    }
+
+    tte_printf("#{P:8,144; cx:0x%X000}A:Select B/START:Back", TTE_BLACK_PB);
+}
+
+static void game_pause_menu_process_input(void)
+{
+    if (key_hit(DESELECT_CARDS) || key_hit(PEEK_DECK))
+    {
+        play_sfx(SFX_BUTTON, MM_BASE_PITCH_RATE, BUTTON_SFX_VOLUME);
+        game_pause_menu_close();
+        return;
+    }
+
+    int prev_selection = pause_menu_selection;
+
+    if (key_hit(KEY_UP))
+    {
+        pause_menu_selection--;
+        if (pause_menu_selection < 0)
+            pause_menu_selection = PAUSE_MENU_NUM_OPTIONS - 1;
+    }
+    else if (key_hit(KEY_DOWN))
+    {
+        pause_menu_selection++;
+        if (pause_menu_selection >= PAUSE_MENU_NUM_OPTIONS)
+            pause_menu_selection = 0;
+    }
+
+    if (key_hit(SELECT_CARD))
+    {
+        play_sfx(SFX_BUTTON, MM_BASE_PITCH_RATE, BUTTON_SFX_VOLUME);
+        switch (pause_menu_selection)
+        {
+            case 0: // Resume
+                pause_menu_suppress_a_release = true;
+                game_pause_menu_close();
+                break;
+            case 1: // Deck View
+                game_pause_menu_close();
+                game_deck_view_open();
+                break;
+            case 2: // Restart Run
+                game_pause_menu_restart_run();
+                break;
+        }
+        return;
+    }
+
+    if (pause_menu_selection != prev_selection)
+    {
+        game_pause_menu_render();
+    }
+}
+
+static void game_pause_menu_restart_run(void)
+{
+    game_state = GAME_STATE_UNDEFINED;
+    game_run_reset_cleanup();
+    game_start(GAME_STATE_BLIND_SELECT, false);
+}
+
+static void game_pause_menu_on_init(GameVariables* vars)
+{
+    REG_DISPCNT &= ~(DCNT_BG2 | DCNT_OBJ);
+    game_deck_view_draw_white_background();
+    game_pause_menu_render();
+}
+
+static void game_pause_menu_on_update(GameVariables* vars)
+{
+    game_pause_menu_process_input();
+}
+
+static void game_pause_menu_on_exit(GameVariables* vars)
+{
+    background = BG_NONE;
+    change_background(pause_menu_previous_background);
+    memcpy16(&se_mem[TTE_SBB], pause_menu_text_save, SE_ROW_LEN * SE_COL_LEN);
+    REG_DISPCNT = pause_menu_previous_dispcnt;
+    pause_menu_selection = 0;
+}
+
 static int deck_get_size(void)
 {
     return deck_top + 1;
@@ -3934,9 +4164,13 @@ static void game_playing_hand_row_on_key_transit(
     }
     else if (key_released(SELECT_CARD))
     {
-        if (!moving_card && !card_selected_instead_of_moved)
+        if (!pause_menu_suppress_a_release && !moving_card && !card_selected_instead_of_moved)
         {
             hand_select_card(hand_sel_idx_to_card_idx(selection->x));
+        }
+        if (pause_menu_suppress_a_release)
+        {
+            pause_menu_suppress_a_release = false;
         }
         moving_card = false;
         card_moved_too_fast = false;
@@ -4949,7 +5183,7 @@ static inline void game_playing_process_input_and_state(void)
     {
         if (key_hit(PEEK_DECK) && !key_is_down(KEY_SELECT))
         {
-            game_deck_view_open();
+            game_pause_menu_open();
             return;
         }
 
@@ -6892,6 +7126,12 @@ static void shop_reroll_row_on_key_transit(SelectionGrid* selection_grid, Select
 // Shop menu input and selection
 static void game_shop_process_user_input()
 {
+    if (key_hit(PEEK_DECK) && !key_is_down(KEY_SELECT))
+    {
+        game_pause_menu_open();
+        return;
+    }
+
     if (timer == TM_SHOP_PRC_INPUT_START)
     {
         // TODO: Move to on_init?
@@ -8567,6 +8807,12 @@ static void game_blind_select_start_anim_seq()
 
 static void game_blind_select_handle_input()
 {
+    if (key_hit(PEEK_DECK) && !key_is_down(KEY_SELECT))
+    {
+        game_pause_menu_open();
+        return;
+    }
+
     if (timer == TM_BLIND_SELECT_START && current_blind > BLIND_TYPE_BIG)
     {
         selection_y = 0;
@@ -8957,30 +9203,7 @@ static void game_lose_on_update(GameVariables* vars)
 // util we decide what we want to do after a game over.
 static void game_over_on_exit(GameVariables* vars)
 {
-    while (list_get_len(&_owned_jokers_list) > 0)
-    {
-        JokerObject* joker_object = list_get_at_idx(&_owned_jokers_list, 0);
-        remove_owned_joker(0);
-        joker_object_destroy(&joker_object);
-    }
-
-    tte_erase_screen();
-
-    // For some reason that I haven't figured out yet,
-    // if I don't destroy the blind tokens they won't
-    // show up on the next run.
-    sprite_destroy(&playing_blind_token);
-    sprite_destroy(&round_end_blind_token);
-    sprite_destroy(&blind_select_tokens[SMALL_BLIND]);
-    sprite_destroy(&blind_select_tokens[BIG_BLIND]);
-    sprite_destroy(&blind_select_tokens[BOSS_BLIND]);
-
-    list_clear(&_owned_jokers_list);
-    list_clear(&_discarded_jokers_list);
-    list_clear(&_expired_jokers_list);
-    shop_items_clear(false);
-
-    game_init();
+    game_run_reset_cleanup();
 
     display_round();
     display_score(score);

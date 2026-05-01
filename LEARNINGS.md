@@ -29,6 +29,7 @@ Use the scope ladder when deciding where a new insight belongs:
 - Pixel, tile, and screenblock units are not interchangeable. Verify units before moving UI rectangles or sprite positions.
 - Palette banks are scarce shared state. Card, joker, blind, background, and text palette assumptions must be preserved.
 - Generated graphics/audio headers are build products. If a symbol is missing, update the asset table/source asset and rebuild.
+- Large save/restore buffers should live in EWRAM (`EWRAM_DATA`), not default IWRAM. A single 32x32 text screen snapshot is 2 KB; putting it in IWRAM can starve the GBA stack and produce launch-time invalid jumps.
 
 ## State Machine and Timing
 

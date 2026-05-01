@@ -28,7 +28,7 @@ The project is best described as a playable minimal Balatro-style run loop rathe
 | Audio | Implemented | Main theme and several sound effects for card actions, buttons, scoring, chips, mult, xmult, and pop transitions. Some specific money/reward sounds are TODO. |
 | Graphics/UI | Implemented for current loop | Backgrounds, card sprites, joker sprites, blind tokens, text UI, animated panels, shop lights, score flames, and affine background are present. |
 | Save/progression | Not implemented | No persistent save, unlocks, collection, stats, profiles, settings, or seed input UI. |
-| Pause/deck peek | Partially implemented | First-pass Deck View opens during active-round hand selection with `START`, showing current draw/hand/played/discard cards as compact text plus counts. Full pause/settings UI is not implemented. The debug Planet-upgrade shortcut is now `SELECT+START` during hand selection. |
+| Pause/deck peek | Implemented | Pause Menu opens during active-round `HAND_SELECT` with `START`, offering Resume, Deck View, and Restart Run. Deck View is still reachable from the deck-row `A` button and through the Pause Menu. The debug Planet-upgrade shortcut remains `SELECT+START` during hand selection. |
 | Tests | Partially implemented | Unit tests exist for utility modules plus pure blind, hand-level, and card-modifier helper logic. Most gameplay state/UI flow is still not covered by tests. |
 
 ## Implemented Gameplay Flow

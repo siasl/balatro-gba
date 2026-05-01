@@ -167,6 +167,10 @@ void set_retrigger(bool new_retrigger);
 
 int get_game_speed(void);
 void set_game_speed(int new_game_speed);
+int game_get_state_debug(void);
+int game_get_substate_debug(void);
+int game_get_hand_state_debug(void);
+int game_get_play_state_debug(void);
 
 // joker specific functions
 bool is_shortcut_joker_active(void);

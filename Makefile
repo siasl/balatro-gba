@@ -50,6 +50,10 @@ CFLAGS	:= -g -O3 -Wall -Werror -std=gnu23 \
 
 CFLAGS  += $(GIT_C_FLAGS)
 
+ifeq ($(PERF_LOG),1)
+CFLAGS += -DPERF_LOG
+endif
+
 CFLAGS	+=	$(INCLUDE)
 
 CXXFLAGS	:=	$(CFLAGS) -fno-rtti -fno-exceptions

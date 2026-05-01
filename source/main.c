@@ -9,8 +9,15 @@
 #include "sprite.h"
 
 #include <maxmod.h>
+#include <stdio.h>
 #include <string.h>
 #include <tonc.h>
+
+#ifdef PERF_LOG
+#ifndef PERF_LOG_THRESHOLD_CYCLES
+#define PERF_LOG_THRESHOLD_CYCLES 250000
+#endif
+#endif
 
 // Graphics
 #include "affine_background_gfx.h"
@@ -110,13 +117,45 @@ int main()
 {
     init();
 
+#ifdef PERF_LOG
+    uint perf_frame = 0;
+#endif
+
     while (true)
     {
         VBlankIntrWait();
+
+#ifdef PERF_LOG
+        profile_start();
+#endif
+
         mmFrame();
         key_poll();
         update();
         draw();
+
+#ifdef PERF_LOG
+        uint work_cycles = profile_stop();
+        if (work_cycles >= PERF_LOG_THRESHOLD_CYCLES)
+        {
+            char perf_msg[80];
+            snprintf(
+                perf_msg,
+                sizeof(perf_msg),
+                "PERF f=%u c=%u gs=%d ss=%d hs=%d ps=%d h=%d d=%d",
+                perf_frame,
+                work_cycles,
+                game_get_state_debug(),
+                game_get_substate_debug(),
+                game_get_hand_state_debug(),
+                game_get_play_state_debug(),
+                hand_get_size(),
+                get_deck_top() + 1
+            );
+            nocash_puts(perf_msg);
+        }
+        perf_frame++;
+#endif
     }
 
     return 0;
