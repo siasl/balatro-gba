@@ -664,7 +664,7 @@ static enum GameState deck_view_previous_state = GAME_STATE_UNDEFINED;
 static int deck_view_previous_substate = 0;
 static int deck_view_previous_timer = 0;
 static int deck_view_scroll_row = 0;
-static DeckViewEntry deck_view_entries[MAX_DECK_SIZE] = {0};
+static EWRAM_DATA DeckViewEntry deck_view_entries[MAX_DECK_SIZE] = {0};
 static DeckViewCounts deck_view_counts = {0};
 static int deck_view_entry_count = 0;
 
