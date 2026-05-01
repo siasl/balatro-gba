@@ -87,6 +87,7 @@ typedef struct CardObject
     int sprite_layer;
     bool debuffed_visual;
     bool selected;
+    bool to_destroy;
 } CardObject;
 
 typedef struct CardModifierEffect
@@ -97,11 +98,14 @@ typedef struct CardModifierEffect
     u32 money;
 } CardModifierEffect;
 
-#define CARD_MODIFIER_BONUS_CHIPS              30
-#define CARD_MODIFIER_MULT_BONUS               4
-#define CARD_MODIFIER_GOLD_HELD_MONEY          3
-#define CARD_MODIFIER_STEEL_XMULT_NUMERATOR    3
-#define CARD_MODIFIER_STEEL_XMULT_DENOMINATOR  2
+#define CARD_MODIFIER_BONUS_CHIPS               30
+#define CARD_MODIFIER_MULT_BONUS                4
+#define CARD_MODIFIER_GOLD_HELD_MONEY           3
+#define CARD_MODIFIER_STEEL_XMULT_NUMERATOR     3
+#define CARD_MODIFIER_STEEL_XMULT_DENOMINATOR   2
+#define CARD_MODIFIER_GLASS_XMULT_NUMERATOR     2
+#define CARD_MODIFIER_GLASS_XMULT_DENOMINATOR   1
+#define CARD_MODIFIER_GLASS_BREAK_CHANCE_DENOM  4
 
 // Card functions
 void card_init();
@@ -128,6 +132,7 @@ void card_object_destroy(CardObject** card_object);
 void card_object_update(CardObject* card_object); // Update the card object position and scale
 void card_object_set_sprite(CardObject* card_object, int layer);
 void card_object_set_debuffed_visual(CardObject* card_object, bool debuffed);
+void card_object_refresh_visual(CardObject* card_object);
 void card_object_shake(CardObject* card_object, mm_word sound_id);
 
 void card_object_set_selected(CardObject* card_object, bool selected);

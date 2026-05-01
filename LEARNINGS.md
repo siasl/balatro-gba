@@ -65,6 +65,7 @@ Use the scope ladder when deciding where a new insight belongs:
 - Hand detection and scoring-card selection are separate concepts. A hand can contain a pattern, but only some played cards may score.
 - Effects that alter hand recognition, such as Shortcut/Four Fingers/Wild Cards, belong in hand-analysis helpers, not scattered scoring checks.
 - Effects that alter card value or score contribution belong in the scoring pipeline, not hand detection.
+- Scored modifiers that mutate persistent card state (e.g., Glass breaking) must refresh the card sprite if the card is still visible, or the visual will lag behind the data.
 - Retrigger effects are ordering-sensitive. Preserve the distinction between card-scored and card-scored-end events.
 - Non-card joker events must be null-card safe. Do not pass through code that blindly dereferences `card_object->card`.
 

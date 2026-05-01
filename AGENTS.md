@@ -45,7 +45,7 @@ This file should stay practical. If you discover a costly invariant, workflow tr
 - Boss blinds exist as data/graphics with an effect metadata layer. Wall/Vessel requirements, Water/Needle limits, suit-debuff scoring, and Eye/Mouth/Psychic hand-restriction validation are wired, but most boss effects are still pending.
 - Deck View is a first-pass modal state reachable with `START` only during active-round `HAND_SELECT`. It enters/leaves through explicit helpers instead of normal `GAME_STATE_PLAYING` transitions so `game_round_on_init()` is not re-run. It renders compact text from draw/hand/played/discard via `deck_view_collect_entries()` and does not allocate or destroy card sprites.
 - Tags: each ante pre-rolls a Tag for the Small and Big Blind in `_blind_tags[]` and previews them as 8x8 sprites next to the blinds on the blind-select screen. Sprites use `TAG_PB_SMALL` (15) and `TAG_PB_BIG` (14), reserved by lowering `JOKER_LAST_PB`. Tile data and palettes live in `graphics/tags.png`, pre-processed by `scripts/quantize_tags.py` into 16 sub-palettes packed in `tagsPal[256]`; runtime copies the sub-palette for tag `gfx_index % 16`. Skipping a blind applies its previewed Tag: Investment/Handy/Garbage pay on skip, Coupon queues in `_pending_tags` and drains inside `game_shop_create_items()`. Re-roll happens once per ante alongside the boss-blind reroll. Buffoon Tag and the rest of the roster are deferred.
-- The card model includes suit/rank plus enhancement, edition, and seal fields. Bonus, Mult, Steel, Gold, and Wild helpers are wired, and Arcana Packs can acquire those enhancements immediately. First-pass enhancement visuals are rendered by recoloring each card's copied OBJ tile slot in `source/card.c`; editions/seals and some modifier behavior remain pending.
+- The card model includes suit/rank plus enhancement, edition, and seal fields. Bonus, Mult, Steel, Gold, Glass, and Wild helpers are wired, and Arcana Packs can acquire those enhancements immediately. First-pass enhancement visuals are rendered by recoloring each card's copied OBJ tile slot in `source/card.c`; editions/seals and Stone/Lucky behavior remain pending. Scored modifiers that mutate persistent card state (e.g., Glass breaking) must refresh the card sprite via `card_object_refresh_visual()` if the card is still on screen.
 - GBA constraints matter: prefer small static tables, predictable memory, and cheap per-frame logic.
 
 ## Engineering Style
@@ -646,24 +646,24 @@ Add card modifiers:
 | Area | Description | Skill |
 |------|-------------|-------|
 | Source | 30 symbols | `/gortex-source` |
-| Source | 29 symbols | `/gortex-source` |
-| Source | 16 symbols | `/gortex-source` |
-| Include | 15 symbols | `/gortex-include` |
-| Include | 14 symbols | `/gortex-include` |
+| Source | 27 symbols | `/gortex-source` |
 | Source | 12 symbols | `/gortex-source` |
 | Pack | 11 symbols | `/gortex-pack` |
 | Source | 9 symbols | `/gortex-source` |
+| Source | 9 symbols | `/gortex-source` |
 | Source | 8 symbols | `/gortex-source` |
-| Source | 8 symbols | `/gortex-source` |
-| Source | 8 symbols | `/gortex-source` |
-| Include | 8 symbols | `/gortex-include` |
 | Include | 8 symbols | `/gortex-include` |
 | Source | 8 symbols | `/gortex-source` |
 | Include | 7 symbols | `/gortex-include` |
+| Source | 7 symbols | `/gortex-source` |
+| Include | 7 symbols | `/gortex-include` |
 | Doxygen Awesome | 7 symbols | `/gortex-doxygen-awesome` |
+| Include | 7 symbols | `/gortex-include` |
 | Source | 6 symbols | `/gortex-source` |
 | Source | 6 symbols | `/gortex-source` |
 | Source | 6 symbols | `/gortex-source` |
+| Source | 6 symbols | `/gortex-source` |
+| Include | 6 symbols | `/gortex-include` |
 | Source | 6 symbols | `/gortex-source` |
 <!-- gortex:skills:end -->
 

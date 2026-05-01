@@ -200,14 +200,14 @@ static void test_tarot_display_names(void)
     assert(tarot_get_display_name(TAROT_JUDGEMENT) != NULL);
 }
 
-static void test_justice_is_disabled(void)
+static void test_justice_is_enabled(void)
 {
     const TarotInfo* justice = tarot_get_info(TAROT_JUSTICE);
     assert(justice != NULL);
-    assert(!justice->enabled);
-    assert(!justice->can_use_in_pack);
+    assert(justice->enabled);
+    assert(justice->can_use_in_pack);
     assert(justice->target_enhancement == CARD_ENHANCEMENT_GLASS);
-    assert(!tarot_validate_target_count(TAROT_JUSTICE, 1));
+    assert(tarot_validate_target_count(TAROT_JUSTICE, 1));
 }
 
 static void test_pick_distinct_joker_ids_returns_distinct_avail(void)
@@ -355,8 +355,7 @@ static void test_pick_distinct_tarots_caps_at_enabled_count(void)
     }
 
     int got = pack_pick_distinct_tarots(7, picked, rng_seq);
-    assert(got == 5);
-    assert(picked[5] == TAROT_MAX);
+    assert(got == 6);
     assert(picked[6] == TAROT_MAX);
 }
 
@@ -508,7 +507,7 @@ int main(void)
     test_unimplemented_pack_returns_null();
     test_initial_tarot_info();
     test_tarot_display_names();
-    test_justice_is_disabled();
+    test_justice_is_enabled();
     test_pick_distinct_joker_ids_returns_distinct_avail();
     test_pick_distinct_joker_ids_caps_at_available_count();
     test_pick_distinct_joker_ids_handles_empty();

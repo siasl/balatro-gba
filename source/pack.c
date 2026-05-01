@@ -52,8 +52,7 @@ static const TarotInfo s_tarot_infos[TAROT_MAX] = {
         TAROT_CHARIOT, "The Chariot", 1, 1, CARD_ENHANCEMENT_STEEL, true, true
     },
     [TAROT_JUSTICE] = {
-        // Disabled until Glass break behavior has a clean model/scoring hook.
-        TAROT_JUSTICE, "Justice", 1, 1, CARD_ENHANCEMENT_GLASS, false, false
+        TAROT_JUSTICE, "Justice", 1, 1, CARD_ENHANCEMENT_GLASS, true, true
     },
     [TAROT_HERMIT] = {
         TAROT_HERMIT, "The Hermit", 0, 0, CARD_ENHANCEMENT_NONE, false, false

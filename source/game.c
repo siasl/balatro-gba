@@ -2440,6 +2440,10 @@ static u32 apply_card_scored_modifier_effects(CardObject* card_object)
 
     chips = u32_protected_add(chips, effect.chips);
     mult = u32_protected_add(mult, effect.mult);
+    if (effect.xmult > 0)
+    {
+        mult = apply_fixed_xmult(mult, effect.xmult);
+    }
     display_chips();
     display_mult();
 
@@ -4486,7 +4490,14 @@ static bool play_ended_played_cards_update(int played_idx)
         // card has exited the screen, now discard it and set it to NULL
         if (played[played_idx]->sprite_object->x >= int2fx(CARD_DISCARD_PNT.x))
         {
-            discard_push(played[played_idx]->card); // Push the card to the discard pile
+            if (played[played_idx]->to_destroy)
+            {
+                card_destroy(&played[played_idx]->card);
+            }
+            else
+            {
+                discard_push(played[played_idx]->card); // Push the card to the discard pile
+            }
             card_object_destroy(&played[played_idx]);
 
             // played_top--;
@@ -4679,6 +4690,18 @@ static inline bool play_scoring_card_jokers_update(void)
                 play_state = PLAY_SCORING_CARDS;
             }
             return true;
+        }
+
+        // Glass cards have a 1 in 4 chance to break (be destroyed) after scoring.
+        CardObject* scored_card = played[scored_card_index];
+        if (scored_card != NULL && scored_card->card != NULL &&
+            scored_card->card->enhancement == CARD_ENHANCEMENT_GLASS &&
+            !card_object_is_blind_debuffed(scored_card))
+        {
+            if (rand() % CARD_MODIFIER_GLASS_BREAK_CHANCE_DENOM == 0)
+            {
+                scored_card->to_destroy = true;
+            }
         }
 
         // increment index to start seeking the next scoring card from the next card
@@ -5947,7 +5970,7 @@ static const char* card_enhancement_effect_line(CardEnhancement enhancement)
         case CARD_ENHANCEMENT_WILD:
             return "Counts as any suit";
         case CARD_ENHANCEMENT_GLASS:
-            return "Glass scoring pending";
+            return "X2 Mult when scored. 1 in 4 chance to be destroyed";
         case CARD_ENHANCEMENT_STEEL:
             return "X1.5 Mult while held";
         case CARD_ENHANCEMENT_GOLD:
@@ -6095,15 +6118,11 @@ static inline int game_shop_get_rand_available_joker_id(void)
     return selected_joker_id;
 }
 
-// Coupon Tag: zero the price of the first joker shop item and the first pack
-// shop item in the current shop. Called once after shop items are generated.
-// Reroll does NOT re-apply Coupon (per first-pass design); rerolling away the
-// discounted joker spends its discount.
+// Coupon Tag: zero the price of every shop item in the current shop. Called
+// once after shop items are generated. Reroll does NOT re-apply Coupon; rerolling
+// away the free items spends the tag.
 static void s_apply_coupon_to_shop_items(void)
 {
-    bool joker_discounted = false;
-    bool pack_discounted = false;
-
     ListItr itr = list_itr_create(&_shop_items_list);
     ShopItem* shop_item;
     while ((shop_item = list_itr_next(&itr)))
@@ -6112,14 +6131,13 @@ static void s_apply_coupon_to_shop_items(void)
         {
             continue;
         }
-        if (!joker_discounted && shop_item->type == SHOP_ITEM_JOKER && shop_item->joker_object != NULL)
+        if (shop_item->type == SHOP_ITEM_JOKER && shop_item->joker_object != NULL)
         {
             shop_item->price = 0;
             erase_price_under_sprite_object(shop_item->joker_object->sprite_object);
             print_price_under_sprite_object(shop_item->joker_object->sprite_object, 0);
-            joker_discounted = true;
         }
-        else if (!pack_discounted && shop_item->type == SHOP_ITEM_PACK)
+        else if (shop_item->type == SHOP_ITEM_PACK)
         {
             SpriteObject* pack_sprite = shop_item_get_sprite_object(shop_item);
             shop_item->price = 0;
@@ -6128,11 +6146,6 @@ static void s_apply_coupon_to_shop_items(void)
                 erase_price_under_sprite_object(pack_sprite);
                 print_pack_price_under_sprite_object(pack_sprite, 0);
             }
-            pack_discounted = true;
-        }
-        if (joker_discounted && pack_discounted)
-        {
-            break;
         }
     }
 }
@@ -6249,7 +6262,7 @@ static void game_shop_create_items(void)
 
     // Drain shop-start tags (e.g. Coupon) onto the freshly generated items.
     // Reroll re-enters this function, but by then the queue is already empty,
-    // so the discount only sticks to the items it landed on.
+    // so free-shop tags only apply to the first generated shop inventory.
     pending_tags_drain_for_timing(
         &_pending_tags,
         TAG_APPLY_NEXT_SHOP_START,

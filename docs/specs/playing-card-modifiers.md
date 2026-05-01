@@ -112,7 +112,7 @@ Start with:
 - Bonus Card: +chips when scored. Implemented.
 - Mult Card: +mult when scored. Implemented.
 - Wild Card: counts as any suit for flush/debuff purposes. Implemented.
-- Glass Card: XMult when scored, chance to break later.
+- Glass Card: X2 Mult when scored, 1 in 4 chance to break after scoring. Implemented.
 - Steel Card: XMult while held. Implemented.
 - Gold Card: money at round end while held. Implemented.
 
@@ -138,14 +138,19 @@ Stone Card:
 
 ## Rendering
 
-Minimum:
+Implemented:
 
-- Modified cards can use the same base sprite with a small text/icon marker, palette tint, or alternate border.
-- Current implementation does not yet render enhancement-specific markers; Arcana Pack targeting mutates the underlying `Card` and relies on scoring/held/round-end behavior to reveal the effect.
+- `card_object_set_sprite()` still copies the base `deck_gfx` card into a per-card OBJ tile slot.
+- After that copy, `source/card.c` mutates the copied 4bpp tile pixels for first-pass enhancement visuals. This does not allocate extra OBJ sprites or affine matrices.
+- Bonus and Mult recolor the card border toward blue and red.
+- Wild recolors suit pixels outside the corner rank areas to white, keeping corner ranks readable while making the card read suitless.
+- Glass, Steel, and Gold recolor the card-face highlight pixels with dedicated card-palette entries in otherwise unused palette slots.
+- Blind-debuff X rendering runs after enhancement recoloring so debuffs remain visually dominant.
 
 Long-term:
 
-- Dedicated modified-card sprites or overlays.
+- Revisit whether some modifiers should use icon/overlay composition into the same copied tile slot. Avoid separate overlay OBJ sprites unless sprite-object, affine, layer, and cleanup pressure has been explicitly re-evaluated.
+- Add rendering for editions, seals, Stone, and Lucky when those mechanics are implemented.
 
 ## API Additions
 
@@ -181,5 +186,6 @@ Manual tests:
 3. Add Bonus and Mult scoring. Complete.
 4. Add Steel and Gold held/round-end behavior. Complete.
 5. Add Wild flush behavior. Complete.
-6. Add Glass break behavior.
-7. Add editions and seals.
+6. Add Glass break behavior. Complete.
+7. Add Stone and Lucky behavior.
+8. Add editions and seals.

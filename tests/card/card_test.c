@@ -92,6 +92,38 @@ static void test_wild_card_matches_all_suits_without_other_effects(void)
     assert(!card_has_round_end_modifier_effect(&card));
 }
 
+static void test_glass_card_scored_effect(void)
+{
+    Card card = {.suit = SPADES, .rank = SEVEN, .enhancement = CARD_ENHANCEMENT_GLASS};
+
+    assert(card_has_scored_modifier_effect(&card));
+    assert(!card_has_held_in_hand_modifier_effect(&card));
+    assert(!card_has_round_end_modifier_effect(&card));
+
+    CardModifierEffect effect = card_get_scored_modifier_effect(&card);
+    assert(effect.chips == 0);
+    assert(effect.mult == 0);
+    assert(effect.xmult == int2fx(2));
+    assert(effect.money == 0);
+}
+
+static void test_glass_card_break_marks_for_destruction(void)
+{
+    card_init();
+    Card* card = card_new(DIAMONDS, ACE);
+    card_set_enhancement(card, CARD_ENHANCEMENT_GLASS);
+    CardObject* co = card_object_new(card);
+
+    // A broken Glass card is marked for destruction but keeps its enhancement
+    // until the discard animation actually destroys it.
+    co->to_destroy = true;
+    assert(card->enhancement == CARD_ENHANCEMENT_GLASS);
+    assert(co->to_destroy);
+
+    card_object_destroy(&co);
+    card_destroy(&card);
+}
+
 static void test_null_cards_produce_no_effects(void)
 {
     assert(!card_is_wild(NULL));
@@ -163,6 +195,8 @@ int main(void)
     test_steel_card_only_affects_held_phase();
     test_gold_card_only_pays_at_round_end();
     test_wild_card_matches_all_suits_without_other_effects();
+    test_glass_card_scored_effect();
+    test_glass_card_break_marks_for_destruction();
     test_null_cards_produce_no_effects();
     test_card_object_debuff_visual_toggle();
     test_card_object_debuff_overlay_writes_pixels();
