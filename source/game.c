@@ -162,9 +162,8 @@
 #define GAME_PLAYING_BUTTONS_SEL_Y   2
 #define GAME_PLAYING_NUM_BOTTOM_BTNS 2
 
-#define DECK_VIEW_COLS         7
+#define DECK_VIEW_COLS         6
 #define DECK_VIEW_VISIBLE_ROWS 11
-#define DECK_VIEW_PAGE_SIZE    (DECK_VIEW_COLS * DECK_VIEW_VISIBLE_ROWS)
 
 #define REROLL_BTN_FRAME_PAL_IDX 7
 #define REROLL_BTN_PAL_IDX       3
@@ -528,6 +527,7 @@ static const Rect PACK_OPEN_SKIP_BTN_SRC_RECT = {16,    29,     18,        30   
 static const BG_POINT PACK_OPEN_SKIP_BTN_POS = {16,     17};
 static const Rect PACK_OPEN_SKIP_CURSOR_RECT = {112,    128,    144,       152      };
 static const Rect DECK_VIEW_TEXT_RECT      = {0,       0,      240,       160      };
+static const Rect DECK_VIEW_BG_RECT        = {0,       0,      29,        19       };
 
 static const BG_POINT HELD_JOKERS_POS       = {108,     10};
 static const BG_POINT JOKER_DISCARD_TARGET  = {240,     30};
@@ -2692,22 +2692,6 @@ static char game_deck_view_enhancement_char(const Card* card)
     }
 }
 
-static int game_deck_view_zone_color(DeckViewZone zone)
-{
-    switch (zone)
-    {
-        case DECK_VIEW_ZONE_HAND:
-            return TTE_YELLOW_PB;
-        case DECK_VIEW_ZONE_PLAYED:
-            return TTE_BLUE_PB;
-        case DECK_VIEW_ZONE_DISCARD:
-            return TTE_RED_PB;
-        case DECK_VIEW_ZONE_DRAW:
-        default:
-            return TTE_WHITE_PB;
-    }
-}
-
 static void game_deck_view_format_card_label(const Card* card, char* out, int out_size)
 {
     if (out == NULL || out_size <= 0)
@@ -2756,9 +2740,61 @@ static void game_deck_view_collect(void)
     );
 }
 
+static int game_deck_view_suit_for_row(int row_idx)
+{
+    static const int suits[NUM_SUITS] = {SPADES, HEARTS, CLUBS, DIAMONDS};
+
+    if (row_idx < 0 || row_idx >= NUM_SUITS)
+    {
+        return UNDEFINED;
+    }
+    return suits[row_idx];
+}
+
+static const char* game_deck_view_suit_label(int suit)
+{
+    static const char* labels[NUM_SUITS] = {"D", "C", "H", "S"};
+
+    if (suit < 0 || suit >= NUM_SUITS)
+    {
+        return "?";
+    }
+    return labels[suit];
+}
+
+static int game_deck_view_count_entries_for_suit(int suit)
+{
+    int count = 0;
+    for (int i = 0; i < deck_view_entry_count; i++)
+    {
+        const Card* card = deck_view_entries[i].card;
+        if (card != NULL && card->suit == suit)
+        {
+            count++;
+        }
+    }
+    return count;
+}
+
+static int game_deck_view_rows_for_suit(int suit)
+{
+    int count = game_deck_view_count_entries_for_suit(suit);
+    return 1 + ((count + DECK_VIEW_COLS - 1) / DECK_VIEW_COLS);
+}
+
+static int game_deck_view_total_rows(void)
+{
+    int rows = 0;
+    for (int i = 0; i < NUM_SUITS; i++)
+    {
+        rows += game_deck_view_rows_for_suit(game_deck_view_suit_for_row(i));
+    }
+    return rows;
+}
+
 static int game_deck_view_max_scroll_row(void)
 {
-    int rows = (deck_view_entry_count + DECK_VIEW_COLS - 1) / DECK_VIEW_COLS;
+    int rows = game_deck_view_total_rows();
     int max_scroll = rows - DECK_VIEW_VISIBLE_ROWS;
     return max_scroll > 0 ? max_scroll : 0;
 }
@@ -2776,63 +2812,137 @@ static int game_deck_view_clamp_scroll_row(int scroll_row, int max_scroll_row)
     return scroll_row;
 }
 
-static void game_deck_view_render(void)
+static void game_deck_view_draw_white_background(void)
 {
-    game_deck_view_collect();
-    int max_scroll_row = game_deck_view_max_scroll_row();
-    deck_view_scroll_row = game_deck_view_clamp_scroll_row(deck_view_scroll_row, max_scroll_row);
+    const u32 white_pixel =
+        (JOKER_INFO_BG_PAL_IDX << 24) | (JOKER_INFO_BG_PAL_IDX << 16) |
+        (JOKER_INFO_BG_PAL_IDX << 8) | JOKER_INFO_BG_PAL_IDX;
+    memset32(&tile8_mem[MAIN_BG_CBB][JOKER_INFO_BG_TILE_ID], white_pixel, TILE_SIZE * TILE_SIZE / 4);
+    pal_bg_mem[JOKER_INFO_BG_PAL_IDX] = CLR_WHITE;
 
-    tte_erase_rect_wrapper(DECK_VIEW_TEXT_RECT);
-    tte_printf("#{P:8,8; cx:0x%X000}Deck", TTE_YELLOW_PB);
-    tte_printf(
-        "#{P:8,24; cx:0x%X000}Draw:%d Hand:%d Discard:%d",
-        TTE_WHITE_PB,
-        deck_view_counts.draw,
-        deck_view_counts.hand,
-        deck_view_counts.discard
-    );
-    tte_printf(
-        "#{P:8,32; cx:0x%X000}Played:%d Total:%d",
-        TTE_WHITE_PB,
-        deck_view_counts.played,
-        deck_view_counts.total
-    );
-
-    int first_entry = deck_view_scroll_row * DECK_VIEW_COLS;
-    int last_entry = first_entry + DECK_VIEW_PAGE_SIZE;
-    if (last_entry > deck_view_entry_count)
+    for (int y = DECK_VIEW_BG_RECT.top; y <= DECK_VIEW_BG_RECT.bottom; y++)
     {
-        last_entry = deck_view_entry_count;
+        memset16(
+            &se_mat[MAIN_BG_SBB][y][DECK_VIEW_BG_RECT.left],
+            JOKER_INFO_BG_TILE_ID,
+            rect_width(&DECK_VIEW_BG_RECT)
+        );
+    }
+}
+
+static int game_deck_view_first_entry_idx_for_suit(int suit)
+{
+    for (int i = 0; i < deck_view_entry_count; i++)
+    {
+        const Card* card = deck_view_entries[i].card;
+        if (card != NULL && card->suit == suit)
+        {
+            return i;
+        }
+    }
+    return UNDEFINED;
+}
+
+static void game_deck_view_print_card_row(int suit, int card_row, int screen_row)
+{
+    int suit_entry_idx = game_deck_view_first_entry_idx_for_suit(suit);
+    int suit_count = game_deck_view_count_entries_for_suit(suit);
+
+    if (suit_entry_idx == UNDEFINED || card_row < 0 || card_row * DECK_VIEW_COLS >= suit_count)
+    {
+        return;
     }
 
-    for (int entry_idx = first_entry; entry_idx < last_entry; entry_idx++)
+    int first_suit_card = card_row * DECK_VIEW_COLS;
+    int last_suit_card = min(first_suit_card + DECK_VIEW_COLS, suit_count);
+    for (int suit_card_idx = first_suit_card; suit_card_idx < last_suit_card; suit_card_idx++)
     {
-        int page_idx = entry_idx - first_entry;
-        int col = page_idx % DECK_VIEW_COLS;
-        int row = page_idx / DECK_VIEW_COLS;
+        int entry_idx = suit_entry_idx + suit_card_idx;
+        int col = suit_card_idx - first_suit_card;
         char label[4];
         DeckViewEntry* entry = &deck_view_entries[entry_idx];
 
         game_deck_view_format_card_label(entry->card, label, sizeof(label));
         tte_printf(
             "#{P:%d,%d; cx:0x%X000}%s",
-            8 + col * 32,
-            48 + row * TTE_CHAR_SIZE,
-            game_deck_view_zone_color(entry->zone),
+            48 + col * 30,
+            48 + screen_row * TTE_CHAR_SIZE,
+            TTE_BLACK_PB,
             label
         );
     }
+}
+
+static void game_deck_view_print_suit_rows(int* logical_row, int* screen_row)
+{
+    for (int suit_row = 0; suit_row < NUM_SUITS; suit_row++)
+    {
+        int suit = game_deck_view_suit_for_row(suit_row);
+        int suit_card_rows = game_deck_view_rows_for_suit(suit) - 1;
+
+        if (*logical_row >= deck_view_scroll_row &&
+            *logical_row < deck_view_scroll_row + DECK_VIEW_VISIBLE_ROWS)
+        {
+            tte_printf(
+                "#{P:8,%d; cx:0x%X000}%s",
+                48 + *screen_row * TTE_CHAR_SIZE,
+                TTE_BLACK_PB,
+                game_deck_view_suit_label(suit)
+            );
+            (*screen_row)++;
+        }
+        (*logical_row)++;
+
+        for (int card_row = 0; card_row < suit_card_rows; card_row++)
+        {
+            if (*logical_row >= deck_view_scroll_row &&
+                *logical_row < deck_view_scroll_row + DECK_VIEW_VISIBLE_ROWS)
+            {
+                game_deck_view_print_card_row(suit, card_row, *screen_row);
+                (*screen_row)++;
+            }
+            (*logical_row)++;
+        }
+    }
+}
+
+static void game_deck_view_render(void)
+{
+    game_deck_view_collect();
+    int max_scroll_row = game_deck_view_max_scroll_row();
+    deck_view_scroll_row = game_deck_view_clamp_scroll_row(deck_view_scroll_row, max_scroll_row);
+
+    game_deck_view_draw_white_background();
+    tte_erase_rect_wrapper(DECK_VIEW_TEXT_RECT);
+    tte_printf("#{P:8,8; cx:0x%X000}Deck", TTE_BLACK_PB);
+    tte_printf(
+        "#{P:8,24; cx:0x%X000}Draw:%d Hand:%d Discard:%d",
+        TTE_BLACK_PB,
+        deck_view_counts.draw,
+        deck_view_counts.hand,
+        deck_view_counts.discard
+    );
+    tte_printf(
+        "#{P:8,32; cx:0x%X000}Played:%d Total:%d",
+        TTE_BLACK_PB,
+        deck_view_counts.played,
+        deck_view_counts.total
+    );
+
+    int logical_row = 0;
+    int screen_row = 0;
+    game_deck_view_print_suit_rows(&logical_row, &screen_row);
 
     if (max_scroll_row > 0)
     {
         tte_printf(
             "#{P:8,144; cx:0x%X000}%d/%d",
-            TTE_WHITE_PB,
+            TTE_BLACK_PB,
             deck_view_scroll_row + 1,
             max_scroll_row + 1
         );
     }
-    tte_printf("#{P:136,144; cx:0x%X000}B/START Back", TTE_WHITE_PB);
+    tte_printf("#{P:136,144; cx:0x%X000}B/START Back", TTE_BLACK_PB);
 }
 
 static void game_deck_view_restore_playing_screen(void)
