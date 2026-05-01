@@ -160,6 +160,7 @@
 
 #define GAME_PLAYING_HAND_SEL_Y      1
 #define GAME_PLAYING_BUTTONS_SEL_Y   2
+#define GAME_PLAYING_DECK_SEL_Y      3
 #define GAME_PLAYING_NUM_BOTTOM_BTNS 2
 
 #define DECK_VIEW_COLS         6
@@ -298,6 +299,7 @@ static void sort_cards(void);
 static void display_temp_score(u32 value);
 static void display_score(u32 value);
 static void check_flaming_score(void);
+static void display_deck_size(bool highlighted);
 static void display_round(void);
 static void display_hands(int value);
 static void display_discards(int value);
@@ -342,6 +344,18 @@ static bool game_playing_button_row_on_selection_changed(
     const Selection* new_selection
 );
 static void game_playing_button_row_on_key_hit(SelectionGrid* selection_grid, Selection* selection);
+
+static int game_playing_deck_row_get_size(void);
+static bool game_playing_deck_row_on_selection_changed(
+    SelectionGrid* selection_grid,
+    int row_idx,
+    const Selection* prev_selection,
+    const Selection* new_selection
+);
+static void game_playing_deck_row_on_key_transit(
+    SelectionGrid* selection_grid,
+    Selection* selection
+);
 
 static void game_playing_hand_row_on_key_transit(
     SelectionGrid* selection_grid,
@@ -589,6 +603,13 @@ SelectionGridRow game_playing_selection_rows[] = {
         game_playing_button_row_get_size,
         game_playing_button_row_on_selection_changed,
         game_playing_button_row_on_key_hit,
+        {.wrap = false}
+    },
+    {
+        3,
+        game_playing_deck_row_get_size,
+        game_playing_deck_row_on_selection_changed,
+        game_playing_deck_row_on_key_transit,
         {.wrap = false}
     }
 };
@@ -2282,6 +2303,19 @@ static void display_score(u32 value)
     );
 }
 
+static void display_deck_size(bool highlighted)
+{
+    tte_erase_rect_wrapper(DECK_SIZE_RECT);
+    tte_printf(
+        "#{P:%d,%d; cx:0x%X000}%d/%d",
+        DECK_SIZE_RECT.left,
+        DECK_SIZE_RECT.top,
+        highlighted ? TTE_YELLOW_PB : TTE_WHITE_PB,
+        deck_get_size(),
+        deck_get_max_size()
+    );
+}
+
 // Show/Hide flaming score effect if we will score
 // more than the required amount or not
 static void check_flaming_score(void)
@@ -2949,6 +2983,7 @@ static void game_deck_view_restore_playing_screen(void)
 {
     tte_erase_rect_wrapper(DECK_VIEW_TEXT_RECT);
 
+    background = BG_NONE;
     if (hand_state == HAND_SELECT || hand_state == HAND_DRAW || hand_state == HAND_DISCARD)
     {
         change_background(BG_CARD_SELECTING);
@@ -2966,15 +3001,7 @@ static void game_deck_view_restore_playing_screen(void)
     display_discards(discards);
     display_money();
 
-    tte_erase_rect_wrapper(DECK_SIZE_RECT);
-    tte_printf(
-        "#{P:%d,%d; cx:0x%X000}%d/%d",
-        DECK_SIZE_RECT.left,
-        DECK_SIZE_RECT.top,
-        TTE_WHITE_PB,
-        deck_get_size(),
-        deck_get_max_size()
-    );
+    display_deck_size(game_playing_selection_grid.selection.y == GAME_PLAYING_DECK_SEL_Y);
 
     if (hand_state == HAND_SELECT)
     {
@@ -3020,6 +3047,7 @@ static void game_deck_view_close(void)
 
 static void game_deck_view_on_init(GameVariables* vars)
 {
+    toggle_windows(false, false);
     game_deck_view_set_gameplay_sprites_hidden(true);
     game_deck_view_render();
 }
@@ -3971,6 +3999,37 @@ static void game_playing_button_row_on_key_hit(SelectionGrid* selection_grid, Se
     if (key_hit(SELECT_CARD))
     {
         button_press(&game_playing_buttons[selection->x]);
+    }
+}
+
+static int game_playing_deck_row_get_size(void)
+{
+    return 1;
+}
+
+static bool game_playing_deck_row_on_selection_changed(
+    SelectionGrid* selection_grid,
+    int row_idx,
+    const Selection* prev_selection,
+    const Selection* new_selection
+)
+{
+    bool deck_selected = new_selection->y == row_idx;
+    bool deck_was_selected = prev_selection->y == row_idx;
+
+    if (deck_selected != deck_was_selected)
+    {
+        display_deck_size(deck_selected);
+    }
+
+    return true;
+}
+
+static void game_playing_deck_row_on_key_transit(SelectionGrid* selection_grid, Selection* selection)
+{
+    if (key_hit(SELECT_CARD))
+    {
+        game_deck_view_open();
     }
 }
 
@@ -5201,18 +5260,9 @@ static inline void game_playing_ui_text_update(void)
             );
         }
 
-        // Deck size/max size
         // TODO: the text will overflow if deck max size exceeds 99,
         // we will need a fix at some point for this
-        tte_erase_rect_wrapper(DECK_SIZE_RECT);
-        tte_printf(
-            "#{P:%d,%d; cx:0x%X000}%d/%d",
-            DECK_SIZE_RECT.left,
-            DECK_SIZE_RECT.top,
-            TTE_WHITE_PB,
-            deck_get_size(),
-            deck_get_max_size()
-        );
+        display_deck_size(game_playing_selection_grid.selection.y == GAME_PLAYING_DECK_SEL_Y);
 
         last_hand_size = hand_get_size();
         last_deck_size = deck_get_size();
@@ -8749,16 +8799,7 @@ static inline void game_start(enum GameState first_state, bool deal_enhanced_ope
 
     change_background(BG_BLIND_SELECT);
 
-    // Deck size/max size
-    tte_erase_rect_wrapper(DECK_SIZE_RECT);
-    tte_printf(
-        "#{P:%d,%d; cx:0x%X000}%d/%d",
-        DECK_SIZE_RECT.left,
-        DECK_SIZE_RECT.top,
-        TTE_WHITE_PB,
-        deck_get_size(),
-        deck_get_max_size()
-    );
+    display_deck_size(false);
 
     display_round();      // Set the round display
     display_score(score); // Set the score display
