@@ -2,7 +2,7 @@
 
 This document summarizes what is currently implemented in this Game Boy Advance demake and what is not yet implemented. It is based on the current repository contents, especially the game state flow in `source/game.c`, card and hand logic in `source/card.c` and `source/hand_analysis.c`, blind data in `source/blind.c`, joker behavior in `source/joker.c` and `source/joker_effects.c`, and public TODO comments in headers and source files.
 
-The project is best described as a playable minimal Balatro-style run loop rather than a full Balatro port. Core poker-hand play, scoring, blinds, cashout, a typed-item shop with joker, Buffoon, Celestial, first-pass Arcana Pack, and first-pass Standard Pack support, and a subset of jokers are present. Most higher-level Balatro systems such as deck variants, consumable inventory, vouchers, Spectral packs, full blind behavior, collection/meta systems, and menus beyond starting/restarting are not present yet.
+The project is best described as a playable minimal Balatro-style run loop rather than a full Balatro port. Core poker-hand play, scoring, blinds, cashout, a typed-item shop with joker, voucher, Buffoon, Celestial, first-pass Arcana Pack, and first-pass Standard Pack support, and a subset of jokers are present. Most higher-level Balatro systems such as deck variants, consumable inventory, Spectral packs, full blind behavior, collection/meta systems, and menus beyond starting/restarting are not present yet.
 
 ## High-Level Status
 
@@ -15,8 +15,8 @@ The project is best described as a playable minimal Balatro-style run loop rathe
 | Poker hand detection | Implemented | High Card through Flush Five are represented; hand values are now level-aware and reset per run. |
 | Scoring pipeline | Implemented | Base/current hand chips/mult, individual scoring-card chips, joker scoring phases, score accumulation animation, win/lose check. |
 | Blinds | Partially implemented | Small, Big, Boss, and Showdown blind tokens/rewards/requirements exist. Wall/Vessel score requirements, Water/Needle round limits, suit-debuff scoring for Club/Goad/Head/Window, and Eye/Mouth/Psychic hand-restriction validation are wired. |
-| Shop | Partially implemented | Shop generation/storage now uses a typed shop-item wrapper. The shop shows two joker offer slots plus a separate visible Buffoon/Celestial/Arcana/Standard Pack area; vouchers, consumable inventory, and other item families are pending. |
-| Economy | Partially implemented | Money, blind rewards, remaining-hand rewards, interest, joker prices, sell values, and reroll costs are implemented. No debt/credit-card behavior or voucher/economy modifiers. |
+| Shop | Partially implemented | Shop generation/storage now uses a typed shop-item wrapper. The shop shows two joker offer slots, one first-pass voucher slot, plus a separate visible Buffoon/Celestial/Arcana/Standard Pack area; consumable inventory and other item families are pending. |
+| Economy | Partially implemented | Money, blind rewards, remaining-hand rewards, interest, joker/pack/voucher prices, voucher price discounts, sell values, and reroll costs are implemented. No debt/credit-card behavior. |
 | Tags | Partially implemented | First-pass Tag system awards Investment/Handy/Garbage/Coupon when Small or Big Blind is skipped; money tags pay on skip and Coupon makes every item in the next generated shop free. Other tags are not implemented. |
 | Jokers | Partially implemented | 53 joker registry entries exist, with many working effects. Most Balatro jokers are absent. |
 | Joker editions | Not implemented | Edition constants and price deltas exist, but new jokers are always base edition and edition effects are not applied. |
@@ -298,17 +298,23 @@ Implemented:
 - Remaining-hand reward during cashout.
 - Interest: $1 per $5, capped at $5.
 - Joker purchase prices from base values.
+- First-pass voucher purchase prices from base values.
+- Clearance Sale reduces shop item prices by 25%.
 - Joker sell prices at half purchase value.
 - Reroll base cost $5, increasing by $1 per reroll during the shop visit.
+- Reroll Surplus lowers reroll costs by $2.
+- Grabber adds one hand per round.
+- Wasteful adds one discard per round.
+- Seed Money raises the interest cap to $10.
 - Reroll removes current shop items, returns unbought jokers to availability, and creates new shop items.
 
 Not implemented:
 
 - Pack families beyond Buffoon, Celestial, Arcana, and Standard Packs.
-- Vouchers.
 - Consumable inventory.
-- Non-joker/non-pack shop item families.
-- Economy modifiers from vouchers or deck backs.
+- Voucher upgrades and voucher families beyond the first-pass set.
+- Non-joker/non-pack/non-voucher shop item families.
+- Economy modifiers from deck backs.
 - Credit Card-style debt behavior.
 
 Partially implemented (Tags first slice):
@@ -402,7 +408,7 @@ Major gameplay systems absent:
 - Full Tarot roster and delayed-use Tarot inventory. Arcana Packs currently support only immediate-use Empress, Hierophant, Lovers, Chariot, and Devil enhancement effects.
 - Planet card inventory and delayed-use UI; current Celestial Pack choices are card sprites that apply immediately.
 - Spectral cards.
-- Vouchers.
+- Full voucher roster and upgrade voucher chains.
 - Pack families beyond Buffoon, Celestial, Arcana, and Standard Packs.
 - Tags from skipped blinds.
 - Most boss blind effects.
@@ -443,8 +449,8 @@ Blind system gaps:
 Shop gaps:
 
 - Shop inventory is fixed to two joker offer slots plus two pack slots in one pack area.
-- Shop can generate jokers, Buffoon Packs, Celestial Packs, Arcana Packs, and Standard Packs; vouchers, spectral items, direct consumable sales, and standalone playing-card shop items are pending.
-- Non-joker/non-pack item generation/pools are not implemented yet.
+- Shop can generate jokers, one first-pass voucher, Buffoon Packs, Celestial Packs, Arcana Packs, and Standard Packs; spectral items, direct consumable sales, and standalone playing-card shop items are pending.
+- Non-joker/non-pack/non-voucher item generation/pools are not implemented yet.
 - No full item descriptions or inspection UI beyond current joker and minimal pack summaries.
 
 Menu/meta gaps:
@@ -464,7 +470,7 @@ Menu/meta gaps:
 - `GameVariables` is currently an empty WIP refactor target, so many game systems still depend on file-static globals.
 - Joker editions are represented by constants and a price lookup, but `joker_new()` always creates base-edition jokers.
 - `MAX_SHOP_JOKERS` is fixed at 2 and the pack area is fixed at two pack slots; both are explicitly marked as needing future dynamic item support.
-- Interest constants are fixed and explicitly marked as needing future support for interest-related jokers/vouchers.
+- Interest uses run modifiers for first-pass voucher support; other interest-related joker/deck-back behavior is still pending.
 - Some declared joker events are not dispatched in current gameplay flow, limiting future joker behavior until those hooks are connected.
 - Non-card joker events are null-card safe, but many events still dispatch immediately without a dedicated animation substate.
 

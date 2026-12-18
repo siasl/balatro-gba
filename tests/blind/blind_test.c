@@ -1,6 +1,7 @@
 #include <assert.h>
 #include <stdbool.h>
 #include <stddef.h>
+#include <string.h>
 
 #include "blind.h"
 #include "card.h"
@@ -37,6 +38,15 @@ static void test_blind_effect_queries(void)
     const BlindEffect* needle_effect = blind_get_effect(BLIND_TYPE_NEEDLE);
     assert(needle_effect->kind == BLIND_EFFECT_ONE_HAND);
     assert(needle_effect->param0 == 1);
+}
+
+static void test_blind_display_text(void)
+{
+    assert(strcmp(blind_get_display_name(BLIND_TYPE_WALL), "The Wall") == 0);
+    assert(strcmp(blind_get_effect_description(BLIND_TYPE_WALL), "Extra large score req") == 0);
+    assert(strcmp(blind_get_effect_description(BLIND_TYPE_WATER), "No discards this round") == 0);
+    assert(strcmp(blind_get_effect_description(BLIND_TYPE_CLUB), "All Club cards debuffed") == 0);
+    assert(strcmp(blind_get_effect_description(BLIND_TYPE_HOOK), "Effect not implemented") == 0);
 }
 
 static void test_blind_round_resource_limits(void)
@@ -124,6 +134,7 @@ static void test_invalid_blind_queries_fail_safe(void)
 
     assert(blind_get_requirement(invalid_type, 1) == 0);
     assert(blind_get_reward(invalid_type) == 0);
+    assert(blind_get_display_name(invalid_type) == NULL);
     assert(blind_get_effect(invalid_type)->kind == BLIND_EFFECT_NONE);
     assert(blind_get_debuffed_suit(invalid_type) == UNDEFINED);
     assert(blind_get_hand_limit(invalid_type, 4) == 4);
@@ -138,6 +149,7 @@ int main(void)
 {
     test_blind_requirements_include_effect_multiplier();
     test_blind_effect_queries();
+    test_blind_display_text();
     test_blind_round_resource_limits();
     test_blind_suit_debuff_queries();
     test_blind_eye_unique_hands();

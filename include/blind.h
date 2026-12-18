@@ -165,6 +165,8 @@ void blind_set_boss_graphics(const unsigned int* tiles, const u16* palette);
 
 u32 blind_get_requirement(enum BlindType type, int ante);
 int blind_get_reward(enum BlindType type);
+const char* blind_get_display_name(enum BlindType type);
+const char* blind_get_effect_description(enum BlindType type);
 const BlindEffect* blind_get_effect(enum BlindType type);
 int blind_get_debuffed_suit(enum BlindType type);
 bool blind_card_is_debuffed(enum BlindType type, const Card* card);

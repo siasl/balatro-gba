@@ -102,6 +102,39 @@ static Blind _blind_type_map[BLIND_TYPE_MAX] = {
 
 static const BlindEffect no_blind_effect = BLIND_NO_EFFECT;
 
+static const char* blind_display_names[BLIND_TYPE_MAX] = {
+    [BLIND_TYPE_SMALL] = "Small Blind",
+    [BLIND_TYPE_BIG] = "Big Blind",
+    [BLIND_TYPE_HOOK] = "The Hook",
+    [BLIND_TYPE_OX] = "The Ox",
+    [BLIND_TYPE_HOUSE] = "The House",
+    [BLIND_TYPE_WALL] = "The Wall",
+    [BLIND_TYPE_WHEEL] = "The Wheel",
+    [BLIND_TYPE_ARM] = "The Arm",
+    [BLIND_TYPE_CLUB] = "The Club",
+    [BLIND_TYPE_FISH] = "The Fish",
+    [BLIND_TYPE_PSYCHIC] = "The Psychic",
+    [BLIND_TYPE_GOAD] = "The Goad",
+    [BLIND_TYPE_WATER] = "The Water",
+    [BLIND_TYPE_WINDOW] = "The Window",
+    [BLIND_TYPE_MANACLE] = "The Manacle",
+    [BLIND_TYPE_EYE] = "The Eye",
+    [BLIND_TYPE_MOUTH] = "The Mouth",
+    [BLIND_TYPE_PLANT] = "The Plant",
+    [BLIND_TYPE_SERPENT] = "The Serpent",
+    [BLIND_TYPE_PILLAR] = "The Pillar",
+    [BLIND_TYPE_NEEDLE] = "The Needle",
+    [BLIND_TYPE_HEAD] = "The Head",
+    [BLIND_TYPE_TOOTH] = "The Tooth",
+    [BLIND_TYPE_FLINT] = "The Flint",
+    [BLIND_TYPE_MARK] = "The Mark",
+    [BLIND_TYPE_ACORN] = "Amber Acorn",
+    [BLIND_TYPE_LEAF] = "Verdant Leaf",
+    [BLIND_TYPE_VESSEL] = "Violet Vessel",
+    [BLIND_TYPE_HEART] = "Crimson Heart",
+    [BLIND_TYPE_BELL] = "Cerulean Bell",
+};
+
 static const Blind* get_blind_data(enum BlindType type)
 {
     if (type < 0 || type >= BLIND_TYPE_MAX)
@@ -159,6 +192,54 @@ int blind_get_reward(enum BlindType type)
 {
     const Blind* blind = get_blind_data(type);
     return blind ? blind->reward : 0;
+}
+
+const char* blind_get_display_name(enum BlindType type)
+{
+    if (type < 0 || type >= BLIND_TYPE_MAX)
+    {
+        return NULL;
+    }
+
+    return blind_display_names[type];
+}
+
+const char* blind_get_effect_description(enum BlindType type)
+{
+    const Blind* blind = get_blind_data(type);
+    const BlindEffect* effect = blind ? &blind->effect : &no_blind_effect;
+    switch (effect->kind)
+    {
+        case BLIND_EFFECT_SCORE_MULT:
+            return "Extra large score req";
+        case BLIND_EFFECT_DISABLE_DISCARDS:
+            return "No discards this round";
+        case BLIND_EFFECT_ONE_HAND:
+            return "Only 1 hand this round";
+        case BLIND_EFFECT_DEBUFF_SUIT:
+            switch (effect->param0)
+            {
+                case CLUBS:
+                    return "All Club cards debuffed";
+                case DIAMONDS:
+                    return "All Diamond cards debuffed";
+                case HEARTS:
+                    return "All Heart cards debuffed";
+                case SPADES:
+                    return "All Spade cards debuffed";
+                default:
+                    return "Suit cards debuffed";
+            }
+        case BLIND_EFFECT_REQUIRE_UNIQUE_HANDS:
+            return "No repeat hand types";
+        case BLIND_EFFECT_REQUIRE_SINGLE_HAND_TYPE:
+            return "Play one hand type only";
+        case BLIND_EFFECT_EXACT_CARDS_PLAYED:
+            return "Must play exactly 5 cards";
+        case BLIND_EFFECT_NONE:
+        default:
+            return "Effect not implemented";
+    }
 }
 
 const BlindEffect* blind_get_effect(enum BlindType type)

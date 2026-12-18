@@ -27,4 +27,5 @@ run_test pool
 run_test list
 run_test util
 run_test pack
+run_test voucher
 run_test tag

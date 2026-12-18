@@ -5,6 +5,7 @@
 #include "game.h"
 #include "graphic_utils.h"
 #include "pack.h"
+#include "voucher.h"
 #include "sprite.h"
 
 #include <maxmod.h>
@@ -172,6 +173,9 @@ JokerObject* joker_object_new_planet_card(PlanetType planet);
 // Creates a JokerObject-sized sprite using the Tarot card art for the given Tarot.
 // joker field is NULL; use only for Arcana Pack option display.
 JokerObject* joker_object_new_tarot_card(TarotType tarot);
+// Creates a JokerObject-sized sprite using the voucher art for the given Voucher.
+// joker field is NULL; use only for the shop voucher preview.
+JokerObject* joker_object_new_voucher_card(VoucherType voucher);
 void joker_object_destroy(JokerObject** joker_object);
 void joker_object_update(JokerObject* joker_object);
 // This doesn't actually score anything, it just performs an animation and plays a sound effect

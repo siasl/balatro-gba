@@ -261,8 +261,8 @@ int pack_pick_distinct_tarots(
  *
  * Base-game rates are applied independently: 40% enhancement, 8% total
  * edition chance split as 1.2% Polychrome / 2.8% Holographic / 4% Foil,
- * and 20% seal chance. Voucher modifiers are intentionally left to later
- * slices because vouchers are not implemented yet.
+ * and 20% seal chance. Voucher modifiers for Standard Pack card rates are
+ * intentionally left to a later slice.
  *
  * @param count      Number of playing-card options to generate.
  * @param out_cards  Destination array of size at least `count`, capped to

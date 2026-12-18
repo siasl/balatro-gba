@@ -11,6 +11,7 @@
 #include "bufoon_pack.h"
 #include "celestial_pack.h"
 #include "planet_cards.h"
+#include "vouchers.h"
 #include "standard_pack.h"
 #include "tarot_cards.h"
 #include "tarot_pack.h"
@@ -34,6 +35,7 @@
 #define TAROT_PACK_SPRITESHEET_IDX     21
 #define TAROT_CARDS_SPRITESHEET_IDX    22
 #define STANDARD_PACK_SPRITESHEET_IDX  23
+#define VOUCHER_SPRITESHEET_IDX        24
 
 static const unsigned int* joker_gfxTiles[] = {
 #define DEF_JOKER_GFX(idx) joker_gfx##idx##Tiles,
@@ -458,6 +460,22 @@ JokerObject* joker_object_new_tarot_card(TarotType tarot)
         tarot_cardsPal,
         TAROT_CARDS_SPRITESHEET_IDX,
         tarot
+    );
+}
+
+JokerObject* joker_object_new_voucher_card(VoucherType voucher)
+{
+    const VoucherInfo* info = voucher_get_info(voucher);
+    if (info == NULL)
+    {
+        return NULL;
+    }
+
+    return joker_object_new_art_card(
+        vouchersTiles,
+        vouchersPal,
+        VOUCHER_SPRITESHEET_IDX,
+        info->gfx_index
     );
 }
 
